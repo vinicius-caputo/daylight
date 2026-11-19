@@ -1,0 +1,16 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+test-results/
+.env
+.env.*
+*.log
+*.tsbuildinfo
+artifacts/
+.build-cache/
+.git-local/
+.agents/
+.codex/
+.aws/
+output/
