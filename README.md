@@ -20,19 +20,21 @@ Daylight runs on the same Windows PC as your games and apps. The small monitor i
 
 ## Screenshots
 
-<!-- screenshots:start -->
+<!-- prettier-ignore-start -->
 
+<!-- screenshots:start -->
 ![Daylight dashboard: calendar, tasks, Spotify and Discord](docs/screenshots/dashboard.png)
 
-| Weekly calendar                                                                         | Layout selection                                                              |
-| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Weekly calendar | Layout selection |
+| --- | --- |
 | ![Calendar week view with activities and free time](docs/screenshots/calendar-week.png) | ![Layout picker with previews and fixed action](docs/screenshots/layouts.png) |
 
 ![Opaque keep-awake notification near the bottom of the display](docs/screenshots/keep-awake.png)
 
 Screenshots show the real interface at **1024 × 600**, populated with fictional demo data. Spotify/Discord data is simulated; these images do not show live accounts.
-
 <!-- screenshots:end -->
+
+<!-- prettier-ignore-end -->
 
 ## Features
 
