@@ -5,6 +5,15 @@
   gap: 12px;
   margin: 7px 0 12px;
 }
+/* Keep the title/count stack within the existing add-button row height. */
+.today-summary {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tasks-card .today-heading h1 {
+  line-height: 1;
+}
 .today-metrics {
   display: flex;
   align-items: center;
@@ -16,7 +25,7 @@
   white-space: nowrap;
   color: var(--muted);
   font-size: 13px;
-  line-height: 1.3;
+  line-height: 1;
   min-width: 0;
 }
 .today-metrics .progress-track {
@@ -43,6 +52,9 @@
   .tasks-card .today-heading {
     gap: 9px;
   }
+  .tasks-card .today-heading h1 {
+    font-size: 28px;
+  }
   .tasks-card .today-heading .date-pill {
     display: none;
   }
@@ -58,6 +70,16 @@
   }
   .today-metrics {
     gap: 8px;
+  }
+}
+@container widget (max-width:365px) {
+  .tasks-card .today-heading h1 {
+    font-size: 26px;
+  }
+}
+@container widget (max-height:310px) {
+  .tasks-card .today-heading h1 {
+    font-size: 26px;
   }
 }
 @container widget (max-width:300px) {

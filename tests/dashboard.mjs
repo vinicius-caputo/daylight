@@ -148,7 +148,7 @@ try {
         };
       });
       assert.ok(compact.today <= 32);
-      const inline = await taskCard
+      const header = await taskCard
         .locator(".today-heading")
         .evaluate((heading) => {
           const title = heading.querySelector("h1").getBoundingClientRect(),
@@ -158,12 +158,29 @@ try {
             button = heading
               .querySelector(".task-add-button")
               .getBoundingClientRect();
-          return (
-            Math.max(title.top, metrics.top, button.top) <
-            Math.min(title.bottom, metrics.bottom, button.bottom)
-          );
+          const count = heading
+            .querySelector(".today-count")
+            .getBoundingClientRect();
+          const bounds = heading.getBoundingClientRect();
+          return {
+            aligned:
+              Math.max(title.top, metrics.top, button.top) <
+              Math.min(title.bottom, metrics.bottom, button.bottom),
+            countBelowTitle: count.top >= title.bottom - 0.5,
+            countFits: count.bottom <= bounds.bottom + 0.5,
+            height: bounds.height,
+            buttonHeight: button.height,
+          };
         });
-      assert.ok(inline, "Today, metrics and add button share one row");
+      assert.ok(header.aligned, "Today, progress and add button share one row");
+      assert.ok(
+        header.countBelowTitle && header.countFits,
+        "The counter sits below Today inside the header",
+      );
+      assert.ok(
+        header.height <= header.buttonHeight + 0.5,
+        "Stacking the counter does not make the header taller",
+      );
       if (compact.small) assert.equal(compact.tomorrow, "none");
     }
     if (name === "Four equal")

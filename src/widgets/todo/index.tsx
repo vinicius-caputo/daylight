@@ -121,16 +121,16 @@ function TodoWidget({ expanded }: WidgetProps) {
         </button>
       </div>
       <div className="today-heading">
-        <div className="title-line">
-          <h1>Today</h1>
-          <span className="date-pill">
-            {now.toLocaleDateString("en-US", {
-              day: "2-digit",
-              month: "2-digit",
-            })}
-          </span>
-        </div>
-        <div className="today-metrics">
+        <div className="today-summary">
+          <div className="title-line">
+            <h1>Today</h1>
+            <span className="date-pill">
+              {now.toLocaleDateString("en-US", {
+                day: "2-digit",
+                month: "2-digit",
+              })}
+            </span>
+          </div>
           <p
             className="today-count"
             aria-label={`${completed} of ${groups.today.length} tasks completed`}
@@ -138,6 +138,8 @@ function TodoWidget({ expanded }: WidgetProps) {
             {completed} of {groups.today.length}
             <span className="task-count-label"> tasks</span>
           </p>
+        </div>
+        <div className="today-metrics">
           <div
             className="progress-track"
             role="progressbar"
