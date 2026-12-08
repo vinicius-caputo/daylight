@@ -1,5 +1,6 @@
 import type { Services, Settings, Task } from "./types";
 import { isTask } from "./tasks";
+import { parseDashboard, type DashboardConfig } from "./dashboard";
 declare global {
   interface Window {
     __TAURI__?: {
@@ -109,4 +110,26 @@ export async function loadSettings(): Promise<Settings> {
 export async function storeSettings(settings: Settings): Promise<void> {
   if (isDesktop) return invoke("save_settings", { settings });
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+export async function loadDashboard(): Promise<DashboardConfig> {
+  const value = isDesktop
+    ? await invoke<unknown>("load_dashboard")
+    : JSON.parse(localStorage.getItem("daylight.dashboard.v1") || "null");
+  return parseDashboard(value);
+}
+export async function storeDashboard(config: DashboardConfig): Promise<void> {
+  const checked = parseDashboard(config);
+  if (isDesktop) return invoke("save_dashboard", { config: checked });
+  localStorage.setItem("daylight.dashboard.v1", JSON.stringify(checked));
+}
+export async function openWebLink(url: string): Promise<void> {
+  const target = new URL(url);
+  if (
+    !["https:", "http:"].includes(target.protocol) ||
+    target.username ||
+    target.password
+  )
+    throw Error("Invalid meeting link.");
+  if (isDesktop) await invoke("open_web_link", { url: target.href });
+  else window.open(target.href, "_blank", "noopener,noreferrer");
 }

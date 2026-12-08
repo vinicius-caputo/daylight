@@ -7,10 +7,12 @@ export function Dialog({
   title,
   close,
   children,
+  className = "",
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     titleId = useId();
@@ -34,7 +36,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog glass"
+      className={`dialog glass ${className}`}
       aria-labelledby={titleId}
       onCancel={close}
       onClick={(event) => {

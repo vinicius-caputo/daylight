@@ -31,6 +31,36 @@ impl Default for Settings {
 pub struct Database(Mutex<Connection>);
 
 impl Database {
+    pub fn dashboard(&self) -> Result<serde_json::Value, String> {
+        let db = self.0.lock().map_err(|_| "Dashboard storage is unavailable.")?;
+        match db.query_row("SELECT value FROM preferences WHERE key='dashboard'", [], |row| row.get::<_, String>(0)) {
+            Ok(value) => serde_json::from_str(&value).map_err(|_| "Saved dashboard could not be read. It has been preserved.".into()),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(serde_json::Value::Null),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    pub fn save_dashboard(&self, value: &serde_json::Value) -> Result<(), String> {
+        let text = serde_json::to_string(value).map_err(|e| e.to_string())?;
+        let icons = value["tags"]["icons"].as_array().ok_or("Invalid tag icons.")?;
+        let calendars = value["calendars"].as_array().ok_or("Invalid calendars.")?;
+        let activities = value["activities"].as_array().ok_or("Invalid activities.")?;
+        if text.len() > 16 * 1024 * 1024 || value["version"].as_u64() != Some(1)
+            || value["tags"]["version"].as_u64() != Some(1) || icons.len() > 100 || calendars.len() > 8 || activities.len() > 1000
+            || !value["layout"].is_object() { return Err("Invalid dashboard configuration or size limit exceeded.".into()); }
+        for icon in icons {
+            if icon["image"].as_str().filter(|s| !s.is_empty() && s.len() <= 2048).is_none()
+                || icon["aliases"].as_array().filter(|a| !a.is_empty() && a.len() <= 20 && a.iter().all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty() && s.len() <= 240))).is_none() {
+                return Err("Invalid tag icon.".into());
+            }
+        }
+        for calendar in calendars {
+            if calendar["content"].as_str().filter(|s| s.len() <= 2 * 1024 * 1024).is_none() { return Err("Calendar exceeds 2 MB.".into()); }
+        }
+        self.0.lock().map_err(|_| "Dashboard storage is unavailable.")?
+            .execute("INSERT INTO preferences(key,value) VALUES('dashboard',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [text]).map_err(|e| e.to_string())?;
+        Ok(())
+    }
     pub fn open(path: &Path) -> Result<Self, String> {
         let db = Connection::open(path).map_err(|e| e.to_string())?;
         db.execute_batch(
@@ -114,6 +144,49 @@ mod tests {
         let db = Database::open(Path::new(":memory:")).unwrap();
         let task = Task { id: "one".into(), title: "Test".into(), due: "2026-02-30".into(), completed: false, created_at: 1 };
         assert!(db.save_tasks(vec![task]).is_err());
+        assert!(db.tasks().unwrap().is_empty());
+    }
+
+    fn sample_dashboard() -> serde_json::Value {
+        serde_json::json!({"version":1,"layout":{"preset":"classic","assignments":{}},
+            "tags":{"version":1,"icons":[]},"calendars":[],"activities":[],"widgetData":{}})
+    }
+
+    #[test]
+    fn dashboard_storage_preserves_tasks_and_settings() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let task = Task { id: "one".into(), title: "[PAGS] Keep me".into(), due: "2026-12-02".into(), completed: false, created_at: 1 };
+        db.save_tasks(vec![task]).unwrap();
+        let mut settings = Settings::default(); settings.progress_enabled = false;
+        db.save_settings(&settings).unwrap();
+        let mut dashboard = sample_dashboard();
+        dashboard["widgetData"] = serde_json::json!({"notes":{"text":"Preserve me"}});
+        db.save_dashboard(&dashboard).unwrap();
+        assert_eq!(db.dashboard().unwrap(), dashboard);
+        assert_eq!(db.tasks().unwrap()[0].title, "[PAGS] Keep me");
+        assert!(!db.settings().unwrap().progress_enabled);
+        assert_eq!(db.settings().unwrap().ambient_artwork, settings.ambient_artwork);
+    }
+
+    #[test]
+    fn invalid_dashboard_write_leaves_previous_document_untouched() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let valid = sample_dashboard(); db.save_dashboard(&valid).unwrap();
+        let mut invalid = valid.clone(); invalid["tags"]["icons"] = serde_json::json!([{"aliases":[],"image":"x"}]);
+        assert!(db.save_dashboard(&invalid).is_err());
+        assert_eq!(db.dashboard().unwrap(), valid);
+        invalid = valid.clone(); invalid["calendars"] = serde_json::json!([{"content":"x".repeat(2 * 1024 * 1024 + 1)}]);
+        assert!(db.save_dashboard(&invalid).is_err());
+        assert_eq!(db.dashboard().unwrap(), valid);
+    }
+
+    #[test]
+    fn malformed_saved_dashboard_is_reported_without_resetting_it() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        db.0.lock().unwrap().execute("INSERT INTO preferences(key,value) VALUES('dashboard','broken')", []).unwrap();
+        assert!(db.dashboard().is_err());
+        let saved: String = db.0.lock().unwrap().query_row("SELECT value FROM preferences WHERE key='dashboard'", [], |r| r.get(0)).unwrap();
+        assert_eq!(saved, "broken");
         assert!(db.tasks().unwrap().is_empty());
     }
 }

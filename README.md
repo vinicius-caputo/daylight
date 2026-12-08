@@ -1,8 +1,27 @@
-# Daylight 0.11.0 — mensagens privadas, links externos e ajuste das configurações Discord
+# Daylight 0.16.3 — widgets, calendário e layouts editáveis
 
 Painel Tauri 2 + Rust + React para Windows e monitor touch **1024 × 600**. Hoje/Amanhã ficam à esquerda e Spotify/Discord à direita. O visual mantém vidro escuro, capa desfocada, textos maiores, tela cheia e controles nativos da janela.
 
 **Antivírus — 0.11.0 com alerta pendente:** o usuário informou `Behavior:Win32/DefenseEvasion.A!ml` nesta versão. A ocorrência anterior de Bearfoos também não foi esclarecida. Não usar ou liberar uma cópia bloqueada para testar. Não há confirmação de falso positivo; os registros do processo/ação ainda são necessários. Veja [o registro da investigação](docs/defender-bearfoos-investigation.md).
+
+## Novas funcionalidades no código
+
+Na 0.16.3, café e Game mode explicam a ativação/desativação em um toast glass, centralizado horizontalmente a 80% da altura da janela. A mensagem desaparece após dois segundos e pode ser dispensada pelo botão X. Os botões mantêm destaque e estado acessível sem tooltip.
+
+Na 0.16.1, **Wider focus + tall + 2 right** aumenta o primeiro widget à esquerda e reduz a coluna direita, com proporções 1,65 : 1 : 1. As duas variantes anteriores continuam disponíveis, incluindo aquela com o painel central maior.
+
+Na 0.16.0, **Focus + wider tall + 2 right** amplia o painel vertical central e reduz a coluna direita, mantendo o layout anterior. O café ao lado de Game mode ativa **Keep awake**, impedindo o desligamento automático da tela e a suspensão por inatividade enquanto o app estiver aberto. Um toast explica o modo ativo; desligar o café restaura o comportamento normal de energia.
+
+Na 0.15.0, tocar na grade abre uma atividade com data/horário preenchidos. O formulário tem corpo rolável, ações fixas e recorrência em botões dentro da tela. Criação e importação oferecem Work/Personal; o mês mostra apenas as datas do mês com azul, laranja e degradê misto. Ícones de calendário/Discord têm tamanho preservado. Foram adicionados Focus + 2 middle + tall e Focus + tall + 2 right.
+
+Na 0.14.0, fechar a janela principal encerra o Daylight e suas webviews. Os títulos abrem os widgets sem seta extra. Calendar tem navegação junto ao título, importação com Add/Replace/Compare, recorrência diária/semanal/mensal e edição/exclusão de séries na cópia local. Alterações não são enviadas ao Google/Outlook. Compare considera título, horários, fuso e regra de recorrência; não remove duplicatas já existentes.
+
+- Vinte e quatro layouts com 1, 2, 3, 4, 5 ou 6 espaços, incluindo o layout Classic anterior. **Edit layout** permite escolher, trocar e ocultar widgets, mantendo a distribuição salva por layout.
+- Tags como `[PAGS]` viram ícones por aliases de um JSON, com imagens HTTPS ou locais. O editor/importação/exportação fica em **Settings → Task tag icons · JSON**.
+- Widget Calendar com lista diária compacta, três dias em colunas nos espaços grandes, visões Day/Week/Month ao expandir e horários livres na grade. Também inclui atividades locais e importação `.ics` / `.zip` do Google Calendar. Os arquivos são cópias locais; a sincronização de contas ainda não foi conectada.
+- Widgets em pastas `src/widgets/<id>/`, descobertos automaticamente no build, com contrato tipado e armazenamento por widget para contribuições pelo GitHub.
+
+Uso, formato JSON, limites da agenda e exemplo de novo widget: [guia de widgets](docs/widgets.md). A versão 0.16.3 inclui essas funcionalidades. A compilação não resolve a investigação de antivírus anterior; a validação visual e de contas reais no Windows continua pendente.
 
 ## Alterações da 0.11.0
 
@@ -65,7 +84,7 @@ bash scripts/setup-windows-build.sh
 O script salva o executável independente antes de tentar gerar o instalador NSIS:
 
 ```text
-artifacts/windows/Daylight-0.11.0-x64.exe
+artifacts/windows/Daylight-0.16.3-x64.exe
 ```
 
 O executável exige WebView2 Runtime. O instalador pode falhar por restrições de download sem invalidar a compilação do executável. Compilar com sucesso não representa uma verificação antimalware.
@@ -79,7 +98,9 @@ npm run test:adapters
 npm run test:progress
 npm run test:volume
 npm run test:notifications
+npm run test:widgets
 npm run test:dom
+npm run test:storage
 ```
 
 O teste de recuperação de consultas pode ser executado sem as bibliotecas gráficas do Linux:
@@ -123,3 +144,8 @@ bash scripts/git-local.sh commit -m "Descreva a mudança"
 ```
 
 Dependências, caches, executáveis e configurações privadas ficam fora do histórico. Os ícones de marca usam paths Simple Icons (CC0, via react-icons); as marcas pertencem aos respectivos proprietários.
+
+
+## Releases no GitHub
+
+O workflow Windows compila e testa cada push em main. Depois de todos os testes e do build, publica a versão de package.json como tag `v<versão>`, com executável portátil e SHA-256. Releases existentes permanecem intactas; para publicar outra atualização, incremente a versão nos manifests e adicione suas notas em `docs/releases/`. O executável compilado no runner Windows tem hash diferente da cópia WSL.

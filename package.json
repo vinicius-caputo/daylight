@@ -1,6 +1,6 @@
 {
   "name": "mini-monitor",
-  "version": "0.11.0",
+  "version": "0.16.3",
   "description": "A personal touchscreen dashboard with official Spotify and Discord web apps",
   "private": true,
   "type": "module",
@@ -18,12 +18,16 @@
     "test:adapters": "node tests/web-adapters.test.cjs",
     "test:progress": "node --experimental-strip-types tests/timeline.test.ts",
     "test:volume": "node tests/volume-devices.test.cjs",
-    "test:notifications": "node tests/discord-notifications.test.cjs"
+    "test:notifications": "node tests/discord-notifications.test.cjs",
+    "test:widgets": "node --experimental-strip-types tests/dashboard.test.ts && node --experimental-strip-types tests/calendar.test.ts && node --experimental-strip-types tests/agenda.test.ts && node --experimental-strip-types tests/calendar-view.test.ts && node --experimental-strip-types tests/calendar-edit.test.ts",
+    "test:storage": "bash scripts/test-storage.sh"
   },
   "dependencies": {
     "lucide-react": "1.25.0",
     "react": "19.2.7",
-    "react-dom": "19.2.7"
+    "react-dom": "19.2.7",
+    "ical.js": "file:vendor/ical.js",
+    "fflate": "file:vendor/fflate"
   },
   "devDependencies": {
     "@types/react": "19.2.17",

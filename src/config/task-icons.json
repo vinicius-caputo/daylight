@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "icons": [
+    { "aliases": ["pags"], "label": "Pags", "image": "/tag-icons/pags.svg" }
+  ]
+}

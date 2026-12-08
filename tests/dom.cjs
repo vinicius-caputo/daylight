@@ -6,7 +6,16 @@ const root = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "dist/index.html"), "utf8");
 const asset = html.match(/src="([^" ]+\.js)"/)[1];
 const bundle = fs.readFileSync(path.join(root, "dist", asset), "utf8");
-function app({ savedTasks, savedSettings, desktop, tauri } = {}) {
+function app({
+  savedTasks,
+  savedSettings,
+  savedDashboard,
+  desktop,
+  tauri,
+  clock,
+  calendarSize,
+  onKeepAwake,
+} = {}) {
   const dom = new JSDOM(html, {
     url: "http://127.0.0.1:1420",
     runScripts: "outside-only",
@@ -14,6 +23,53 @@ function app({ savedTasks, savedSettings, desktop, tauri } = {}) {
   });
   const w = dom.window,
     errors = [];
+  let clockTime = clock;
+  if (clock !== undefined) {
+    const RealDate = w.Date;
+    w.Date = class extends RealDate {
+      constructor(...args) {
+        super(...(args.length ? args : [clockTime]));
+      }
+      static now() {
+        return clockTime;
+      }
+    };
+  }
+  const agendaScrolls = [];
+  w.HTMLElement.prototype.scrollTo = function (options) {
+    this.scrollTop = options.top;
+    agendaScrolls.push({ target: this.dataset.followTarget, top: options.top });
+  };
+  const originalBounds = w.Element.prototype.getBoundingClientRect;
+  w.Element.prototype.getBoundingClientRect = function () {
+    if (calendarSize && this.matches("section.calendar-card"))
+      return {
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        bottom: calendarSize.height,
+        right: calendarSize.width,
+        ...calendarSize,
+      };
+    if (this.matches(".calendar-event")) {
+      const list = this.closest(".calendar-agenda");
+      const top =
+        [...list.querySelectorAll(".calendar-event")].indexOf(this) * 70 -
+        list.scrollTop;
+      return {
+        top,
+        bottom: top + 70,
+        left: 0,
+        right: 300,
+        width: 300,
+        height: 70,
+        x: 0,
+        y: top,
+      };
+    }
+    return originalBounds.call(this);
+  };
   w.HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute("open", "");
   };
@@ -34,9 +90,52 @@ function app({ savedTasks, savedSettings, desktop, tauri } = {}) {
     w.localStorage.setItem("daylight.tasks.v1", savedTasks);
   if (savedSettings !== undefined)
     w.localStorage.setItem("daylight.settings.v1", savedSettings);
-  if (desktop) w.daylight = desktop;
-  if (tauri) w.__TAURI__ = tauri;
-  w.eval(bundle);
+  if (savedDashboard !== undefined)
+    w.localStorage.setItem("daylight.dashboard.v1", savedDashboard);
+  let awake = false;
+  const dashboardInvoke = (delegate) => async (command, args) => {
+    if (command === "get_keep_awake") return awake;
+    if (command === "set_keep_awake") {
+      await onKeepAwake?.(args.enabled);
+      awake = args.enabled;
+      return awake;
+    }
+    if (command === "load_dashboard")
+      return JSON.parse(
+        w.localStorage.getItem("daylight.dashboard.v1") || "null",
+      );
+    if (command === "save_dashboard") {
+      w.localStorage.setItem(
+        "daylight.dashboard.v1",
+        JSON.stringify(args.config),
+      );
+      return;
+    }
+    if (command === "resolve_tag_images") return {};
+    return delegate(command, args);
+  };
+  if (desktop)
+    w.daylight = { ...desktop, invoke: dashboardInvoke(desktop.invoke) };
+  if (tauri)
+    w.__TAURI__ = {
+      ...tauri,
+      core: {
+        ...tauri.core,
+        invoke: async (command, args) => {
+          if (command !== "dashboard_command")
+            throw Error("Unexpected command");
+          return dashboardInvoke((inner, params) =>
+            tauri.core.invoke(command, { command: inner, args: params }),
+          )(args.command, args.args);
+        },
+      },
+    };
+  w.eval(
+    bundle.replaceAll(
+      "import.meta.url",
+      JSON.stringify(new URL(asset, "http://127.0.0.1:1420/").href),
+    ),
+  );
   const wait = async (check) => {
     for (let i = 0; i < 200; i++) {
       const value = check();
@@ -46,6 +145,13 @@ function app({ savedTasks, savedSettings, desktop, tauri } = {}) {
     throw new Error(`Timed out: ${check}\n${w.document.body.textContent}`);
   };
   const button = (name, parent = w.document) =>
+    (name === "Expand calendar" || name === "Expand tasks"
+      ? parent.querySelector(
+          name === "Expand calendar"
+            ? ".calendar-card [data-widget-title]"
+            : ".tasks-card [data-widget-title]",
+        )
+      : undefined) ||
     [...parent.querySelectorAll("button")].find(
       (b) =>
         b.textContent.trim() === name || b.getAttribute("aria-label") === name,
@@ -66,7 +172,20 @@ function app({ savedTasks, savedSettings, desktop, tauri } = {}) {
         new w.Event("submit", { bubbles: true, cancelable: true }),
       );
   };
-  return { w, wait, button, input, submit, errors, close: () => w.close() };
+  return {
+    w,
+    wait,
+    button,
+    input,
+    submit,
+    errors,
+    agendaScrolls,
+    advanceTime: (ms) => {
+      clockTime += ms;
+      w.dispatchEvent(new w.Event("focus"));
+    },
+    close: () => w.close(),
+  };
 }
 async function taskFlow() {
   const ui = app(),
@@ -163,6 +282,8 @@ async function embeddedFlow() {
     clone = (value) => JSON.parse(JSON.stringify(value));
   let listener;
   let fullscreen = false;
+  const awakeRequests = [];
+  let rejectAwake = false;
   const state = {
     active: null,
     spotify: {
@@ -244,6 +365,11 @@ async function embeddedFlow() {
     },
   };
   const ui = app({
+      onKeepAwake: async (enabled) => {
+        awakeRequests.push(enabled);
+        if (rejectAwake)
+          throw new Error("Windows did not accept the keep awake request.");
+      },
       tauri: {
         core: {
           invoke: async (command, args) => {
@@ -285,10 +411,54 @@ async function embeddedFlow() {
     assert.ok(button("Discord audio unavailable").disabled);
     await wait(() => button("Game mode") && !button("Game mode").disabled);
     assert.equal(button("Game mode").textContent.trim(), "");
+    await wait(() => button("Keep awake") && !button("Keep awake").disabled);
+    assert.equal(button("Keep awake").getAttribute("aria-pressed"), "false");
+    button("Keep awake").click();
+    await wait(
+      () => button("Keep awake").getAttribute("aria-pressed") === "true",
+    );
+    await wait(() => w.document.querySelector('.toast[role="status"]'));
+    assert.match(
+      w.document.querySelector('.toast[role="status"]').textContent,
+      /Keep awake on.*prevents automatic sleep/,
+    );
+    assert.equal(button("Game mode").getAttribute("aria-pressed"), "false");
+    button("Keep awake").click();
+    await wait(
+      () => button("Keep awake").getAttribute("aria-pressed") === "false",
+    );
+    assert.equal(w.document.querySelector('[role="tooltip"]'), null);
+    assert.match(
+      w.document.querySelector(".toast").textContent,
+      /Keep awake off/,
+    );
+    button("Dismiss message").click();
+    await wait(() => !w.document.querySelector(".toast"));
+    assert.equal(button("Keep awake").hasAttribute("title"), false);
+    rejectAwake = true;
+    button("Keep awake").click();
+    await wait(() =>
+      w.document.body.textContent.includes("Windows did not accept"),
+    );
+    assert.equal(button("Keep awake").getAttribute("aria-pressed"), "false");
+    rejectAwake = false;
+    await wait(() => !button("Keep awake").disabled);
+    button("Keep awake").click();
+    await wait(
+      () => button("Keep awake").getAttribute("aria-pressed") === "true",
+    );
+    assert.deepEqual(awakeRequests, [true, false, true, true]);
+
     button("Game mode").click();
     await wait(
       () => button("Game mode").getAttribute("aria-pressed") === "true",
     );
+    assert.match(
+      w.document.querySelector(".toast").textContent,
+      /Game mode on.*without activating the window/,
+    );
+    assert.equal(w.document.querySelectorAll(".toast").length, 1);
+    assert.equal(button("Game mode").hasAttribute("title"), false);
     button("New task").click();
     await wait(() =>
       w.document.body.textContent.includes("Turn off game mode"),
@@ -307,6 +477,10 @@ async function embeddedFlow() {
     button("Game mode").click();
     await wait(
       () => button("Game mode").getAttribute("aria-pressed") === "false",
+    );
+    assert.match(
+      w.document.querySelector(".toast").textContent,
+      /Game mode off/,
     );
     assert.ok(button("Previous track"));
     assert.ok(button("Next track"));
@@ -335,6 +509,13 @@ async function embeddedFlow() {
     await wait(() => !w.document.querySelector("dialog"));
     button("Widgets").click();
     await wait(() => button("Open Discord"));
+    await wait(
+      () => button("Keep awake")?.getAttribute("aria-pressed") === "true",
+    );
+    button("Keep awake").click();
+    await wait(
+      () => button("Keep awake").getAttribute("aria-pressed") === "false",
+    );
     assert.equal(
       state.spotify.created,
       true,
@@ -749,15 +930,8 @@ async function isolatedProgressFlow() {
     );
     assert.ok(w.document.querySelector('[data-testid="album-background"]'));
     const heading = w.document.querySelector(".discord-heading");
-    assert.equal(
-      heading.lastElementChild.getAttribute("aria-label"),
-      "Expand Discord window",
-    );
     assert.ok(
-      heading
-        .querySelector(".discord-audio-controls")
-        .compareDocumentPosition(heading.lastElementChild) &
-        w.Node.DOCUMENT_POSITION_FOLLOWING,
+      heading.lastElementChild.classList.contains("discord-audio-controls"),
     );
     stalled = true;
     button("Pause Spotify").click();
@@ -1079,12 +1253,648 @@ async function widgetAudioControls() {
     "PASS: Daylight fallback, anchored Spotify volume, Windows/Web source routing and official Discord audio settings icon.",
   );
 }
+async function layoutCalendarAndTags() {
+  const due = new Date(),
+    pad = (n) => String(n).padStart(2, "0");
+  const today = `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}`;
+  const tasks = JSON.stringify([
+    {
+      id: "tagged",
+      title: "[PAGS] Send invoice [unknown]",
+      due: today,
+      completed: false,
+      createdAt: 1,
+    },
+  ]);
+  const ui = app({ savedTasks: tasks });
+  let saved;
+  try {
+    const { w, button, wait, input } = ui;
+    await wait(() => button("Edit layout") && !button("Edit layout").disabled);
+    assert.equal(
+      w.document.querySelector(".task-tag-icon").getAttribute("src"),
+      "/tag-icons/pags.svg",
+    );
+    assert.ok(w.document.body.textContent.includes("[unknown]"));
+    button("Edit layout").click();
+    const grid = await wait(() =>
+      [...w.document.querySelectorAll(".layout-choice")].find((b) =>
+        b.textContent.includes("Four equal"),
+      ),
+    );
+    grid.click();
+    await wait(() => w.document.querySelectorAll(".widget-slot").length === 4);
+    button("Arrange widgets").click();
+    await wait(() => !w.document.querySelector("dialog"));
+    button("Change widget in space 1").click();
+    const picker = await wait(() => w.document.querySelector("dialog"));
+    [...picker.querySelectorAll(".widget-choice")]
+      .find((b) => b.querySelector("strong")?.textContent === "Spotify")
+      .click();
+    await wait(() => !w.document.querySelector("dialog"));
+    assert.equal(
+      w.document.querySelector('[data-slot="a"]').dataset.widget,
+      "spotify",
+    );
+    assert.equal(
+      w.document.querySelector('[data-slot="b"]').dataset.widget,
+      "todo",
+    );
+    button("Done").click();
+    button("Expand calendar").click();
+    await wait(() => button("New activity"));
+    button("Day").click();
+    await wait(() => button("Next day"));
+    button("Next day").click();
+    const calendarFile = w.document.querySelector('input[type="file"]');
+    const next = new Date();
+    next.setDate(next.getDate() + 1);
+    const date = `${next.getFullYear()}${pad(next.getMonth() + 1)}${pad(next.getDate())}`;
+    const content = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Team\r\nBEGIN:VEVENT\r\nUID:team-demo\r\nDTSTART:${date}T140000Z\r\nDTEND:${date}T150000Z\r\nSUMMARY:Upcoming demo\r\nEND:VEVENT\r\nEND:VCALENDAR`;
+    w.TextDecoder = TextDecoder;
+    Object.defineProperty(calendarFile, "files", {
+      configurable: true,
+      value: [
+        {
+          name: "Team.ics",
+          size: content.length,
+          arrayBuffer: async () => new TextEncoder().encode(content).buffer,
+        },
+      ],
+    });
+    calendarFile.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await wait(() => button("Replace events"));
+    button("Replace events").click();
+    await wait(() => w.document.body.textContent.includes("Upcoming demo"));
+    assert.equal(
+      JSON.parse(w.localStorage.getItem("daylight.dashboard.v1")).calendars
+        .length,
+      1,
+    );
+    calendarFile.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await wait(() => button("Replace events"));
+    button("Replace events").click();
+    await wait(() =>
+      w.document.body.textContent.includes("Calendar import completed."),
+    );
+    assert.equal(
+      JSON.parse(w.localStorage.getItem("daylight.dashboard.v1")).calendars
+        .length,
+      1,
+      "Reimport replaces the saved calendar",
+    );
+    button("Month").click();
+    await wait(
+      () =>
+        w.document.querySelectorAll(".month-grid>button").length >= 28 &&
+        w.document.querySelectorAll(".month-grid>button").length <= 31,
+    );
+    button("New activity").click();
+    const dialog = await wait(() => w.document.querySelector("dialog"));
+    await ui.submit(dialog, "Prepare slides");
+    await wait(() => !w.document.querySelector("dialog"));
+    assert.equal(
+      JSON.parse(w.localStorage.getItem("daylight.dashboard.v1")).activities[0]
+        .title,
+      "Prepare slides",
+    );
+    button("Back to widgets").click();
+    await wait(() => button("Complete: [PAGS] Send invoice [unknown]"));
+    button("Settings").click();
+    await wait(() =>
+      w.document.querySelector('textarea[aria-label="Task icons JSON"]'),
+    );
+    w.document.querySelector(".tag-settings").open = true;
+    const textarea = w.document.querySelector("textarea");
+    const tags = {
+      version: 1,
+      icons: [
+        {
+          aliases: [" PAGS "],
+          label: "Company",
+          image: "https://example.com/work.png",
+        },
+      ],
+    };
+    Object.getOwnPropertyDescriptor(
+      w.HTMLTextAreaElement.prototype,
+      "value",
+    ).set.call(textarea, JSON.stringify(tags));
+    textarea.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    button("Save icons").click();
+    await wait(() => w.document.body.textContent.includes("Tag icons saved."));
+    button("Close").click();
+    const image = await wait(() =>
+      w.document.querySelector(
+        '.task-tag-icon[src="https://example.com/work.png"]',
+      ),
+    );
+    image.dispatchEvent(new w.Event("error"));
+    await wait(() => w.document.body.textContent.includes("[PAGS]"));
+    assert.equal(
+      JSON.parse(w.localStorage.getItem("daylight.tasks.v1") || tasks)[0].title,
+      "[PAGS] Send invoice [unknown]",
+    );
+    saved = w.localStorage.getItem("daylight.dashboard.v1");
+    assert.deepEqual(ui.errors, []);
+  } finally {
+    ui.close();
+  }
+  const restored = app({ savedTasks: tasks, savedDashboard: saved });
+  try {
+    await restored.wait(() =>
+      restored.w.document.querySelector(
+        '[data-slot="a"][data-widget="spotify"]',
+      ),
+    );
+    assert.equal(
+      restored.w.document.querySelector('[data-slot="b"]').dataset.widget,
+      "todo",
+    );
+    restored.button("Expand calendar").click();
+    await restored.wait(() => restored.button("Day"));
+    restored.button("Day").click();
+    await restored.wait(() => restored.button("Next day"));
+    restored.button("Next day").click();
+    await restored.wait(() =>
+      restored.w.document.body.textContent.includes("Upcoming demo"),
+    );
+    assert.deepEqual(restored.errors, []);
+  } finally {
+    restored.close();
+  }
+  console.log(
+    "PASS: four-slot layout, widget swaps, unchanged task titles, JSON tag editor/fallback, ICS reimport, local activity and saved dashboard restore.",
+  );
+}
+async function corruptedDashboard() {
+  const broken = '{"version":1,"layout":';
+  const ui = app({ savedDashboard: broken });
+  try {
+    await ui.wait(() => ui.w.document.querySelector(".dashboard-error"));
+    assert.equal(ui.w.localStorage.getItem("daylight.dashboard.v1"), broken);
+    assert.equal(ui.button("Edit layout").disabled, true);
+    await ui.wait(() => !ui.button("New task").disabled);
+    assert.deepEqual(ui.errors, []);
+  } finally {
+    ui.close();
+  }
+  console.log(
+    "PASS: malformed dashboard is preserved while existing tasks remain usable.",
+  );
+}
+async function holdToChangeWidget() {
+  const ui = app();
+  try {
+    const { w, wait, button } = ui;
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const pointer = (node, type, x = 20, y = 20) => {
+      const event = new w.MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: x,
+        clientY: y,
+      });
+      Object.defineProperties(event, {
+        pointerId: { value: 1 },
+        isPrimary: { value: true },
+        pointerType: { value: "touch" },
+      });
+      node.dispatchEvent(event);
+    };
+    await wait(() => button("Edit layout") && !button("Edit layout").disabled);
+    let name = w.document.querySelector(
+      '[data-widget="spotify"] [data-widget-title]',
+    );
+    pointer(name, "pointerdown");
+    pointer(name, "pointerup");
+    name.click();
+    await wait(() => button("Back to widgets"));
+    assert.equal(
+      w.document.querySelector("dialog"),
+      null,
+      "A short tap opens Spotify",
+    );
+    button("Back to widgets").click();
+    await wait(() => button("Open Spotify"));
+    name = w.document.querySelector(
+      '[data-widget="spotify"] [data-widget-title]',
+    );
+    pointer(name, "pointerdown");
+    const picker = await wait(() => w.document.querySelector("dialog"));
+    assert.ok(picker.textContent.includes("Choose a widget"));
+    // Holding longer must not re-enable the normal app navigation click.
+    await pause(1300);
+    pointer(name, "pointerup");
+    name.click();
+    assert.equal(
+      button("Back to widgets"),
+      undefined,
+      "Releasing a held title must not open the app",
+    );
+    assert.ok(w.document.querySelector("dialog"));
+    button("Close").click();
+    name = w.document.querySelector(
+      '[data-widget="discord"] [data-widget-title]',
+    );
+    pointer(name, "pointerdown");
+    pointer(name, "pointermove", 60, 20);
+    pointer(name, "pointerup", 60, 20);
+    await pause(650);
+    assert.equal(
+      w.document.querySelector("dialog"),
+      null,
+      "Moving cancels the long press",
+    );
+    pointer(name, "pointerdown");
+    pointer(name, "pointercancel");
+    await pause(650);
+    assert.equal(
+      w.document.querySelector("dialog"),
+      null,
+      "A cancelled touch cannot open the picker",
+    );
+    pointer(name, "pointerdown");
+    await wait(() => w.document.querySelector("dialog"));
+    pointer(name, "pointerup");
+    w.document
+      .querySelector("dialog")
+      .dispatchEvent(
+        new w.MouseEvent("click", { bubbles: true, cancelable: true }),
+      );
+    await pause(20);
+    assert.ok(
+      w.document
+        .querySelector("dialog")
+        .textContent.includes("Choose a widget"),
+    );
+    button("Close").click();
+    button("Edit layout").click();
+    const layoutDialog = await wait(() =>
+      w.document.querySelector(".layout-dialog"),
+    );
+    assert.ok(layoutDialog.querySelector(".layout-dialog-footer .primary"));
+    assert.equal(
+      layoutDialog.querySelector(
+        ".layout-catalog-scroll .layout-dialog-footer",
+      ),
+      null,
+    );
+    [...layoutDialog.querySelectorAll(".layout-choice")]
+      .find((b) => b.textContent.includes("Classic five"))
+      .click();
+    await wait(() => w.document.querySelectorAll(".widget-slot").length === 5);
+    button("Arrange widgets").click();
+    button("Done").click();
+    await wait(
+      () =>
+        !w.document.querySelector("dialog") &&
+        !w.document.querySelector(".widget-grid.editing"),
+    );
+    const calendar = w.document.querySelector(
+      '[data-widget="calendar"] [data-widget-title]',
+    );
+    pointer(calendar, "pointerdown");
+    await wait(() => w.document.querySelector("dialog"));
+    pointer(calendar, "pointerup");
+    calendar.click();
+    button("Close").click();
+    await wait(() => !w.document.querySelector("dialog"));
+    const tasks = w.document.querySelector(
+      '[data-widget="todo"] [data-widget-title]',
+    );
+    pointer(tasks, "pointerdown");
+    await wait(() => w.document.querySelector("dialog"));
+    pointer(tasks, "pointerup");
+    tasks.click();
+    const selected = w.document.querySelector("dialog");
+    [...selected.querySelectorAll(".widget-choice")]
+      .find((b) => b.querySelector("strong")?.textContent === "Calendar")
+      .click();
+    await wait(() => !w.document.querySelector("dialog"));
+    assert.equal(
+      w.document.querySelector('[data-slot="a"]').dataset.widget,
+      "calendar",
+    );
+    assert.equal(
+      w.document.querySelector('[data-slot="c"]').dataset.widget,
+      "todo",
+    );
+    assert.deepEqual(ui.errors, []);
+  } finally {
+    ui.close();
+  }
+  console.log(
+    "PASS: title hold on all four widgets, short taps, long release suppression, cancelled/moving touch, fixed CTA structure and five-slot assignment.",
+  );
+}
+async function calendarFollowsTime() {
+  const clock = Date.parse("2026-12-03T09:45:00Z");
+  const activities = [
+    {
+      id: "past",
+      title: "Earlier meeting",
+      start: "2026-12-03T08:00:00Z",
+      end: "2026-12-03T09:00:00Z",
+      allDay: false,
+    },
+    {
+      id: "current",
+      title: "Current meeting",
+      start: "2026-12-03T09:30:00Z",
+      end: "2026-12-03T10:00:00Z",
+      allDay: false,
+    },
+    {
+      id: "next",
+      title: "Next meeting",
+      start: "2026-12-03T10:00:00Z",
+      end: "2026-12-03T11:00:00Z",
+      allDay: false,
+    },
+    {
+      id: "tomorrow",
+      title: "Tomorrow meeting",
+      start: "2026-12-04T10:00:00Z",
+      end: "2026-12-04T11:00:00Z",
+      allDay: false,
+    },
+  ];
+  const savedDashboard = JSON.stringify({
+    version: 1,
+    layout: { preset: "focus", assignments: { focus: { a: "calendar" } } },
+    tags: { version: 1, icons: [] },
+    calendars: [],
+    activities,
+    widgetData: {},
+  });
+  const ui = app({ savedDashboard, clock });
+  try {
+    const { w, wait, button, agendaScrolls, advanceTime } = ui;
+    await wait(() => agendaScrolls.some((s) => s.target === "current"));
+    const list = w.document.querySelector(".calendar-agenda");
+    assert.equal(list.scrollTop, 70);
+    assert.ok(w.document.body.textContent.includes("Earlier meeting"));
+    assert.equal(w.document.querySelector('[data-event-id="tomorrow"]'), null);
+    button("Next day").click();
+    await wait(() => w.document.querySelector('[data-event-id="tomorrow"]'));
+    assert.equal(w.document.querySelector('[data-event-id="current"]'), null);
+    button("Previous day").click();
+    await wait(() => w.document.querySelector('[data-event-id="current"]'));
+    advanceTime(15 * 60_000);
+    await wait(
+      () => list.dataset.followTarget === "next" && list.scrollTop === 140,
+    );
+    list.scrollTop = 0;
+    const count = agendaScrolls.length;
+    advanceTime(60_000);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(
+      list.scrollTop,
+      0,
+      "Manual scrolling stays put until the focus event changes",
+    );
+    assert.equal(agendaScrolls.length, count);
+    button("Expand calendar").click();
+    await wait(() => button("Month"));
+    assert.equal(
+      w.document.querySelector("[data-calendar-view]").dataset.calendarView,
+      "week",
+    );
+    await wait(
+      () => w.document.querySelectorAll(".calendar-time-column").length === 7,
+    );
+    button("Month").click();
+    await wait(() => w.document.querySelector(".month-grid"));
+    const afterMonth = agendaScrolls.length;
+    advanceTime(60 * 60_000);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(
+      agendaScrolls.length,
+      afterMonth,
+      "Month browsing is not moved by the clock",
+    );
+    button("Day").click();
+    await wait(() =>
+      w.document.querySelector(".calendar-time-scroll.single-day"),
+    );
+    assert.equal(
+      w.document.querySelector(".calendar-time-scroll").dataset.visibleDays,
+      "2026-12-03",
+    );
+    assert.equal(
+      w.document.querySelector('[data-event-id="tomorrow"]'),
+      null,
+      "Day view excludes tomorrow",
+    );
+    assert.ok(
+      w.document.querySelector(".calendar-free-slot"),
+      "Day view shows availability",
+    );
+    button("Next day").click();
+    await wait(() => w.document.querySelector('[data-event-id="tomorrow"]'));
+    const future = w.document.querySelector(".calendar-time-scroll");
+    future.scrollTop = 0;
+    const futureCount = agendaScrolls.length;
+    advanceTime(60_000);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(
+      agendaScrolls.length,
+      futureCount,
+      "Browsing another day is not moved by the current clock",
+    );
+    button("Week").click();
+    await wait(
+      () => w.document.querySelectorAll(".calendar-time-column").length === 7,
+    );
+    assert.ok(w.document.querySelector(".calendar-time-day.is-today"));
+    assert.ok(w.document.querySelector(".calendar-now-line"));
+    assert.deepEqual(ui.errors, []);
+  } finally {
+    ui.close();
+  }
+  console.log(
+    "PASS: calendar follows current/next meetings as time advances, retains history, respects manual scroll and month browsing.",
+  );
+}
+async function largeCalendarAndFocusLayouts() {
+  const clock = Date.parse("2026-12-03T09:45:00Z");
+  const config = {
+    version: 1,
+    layout: { preset: "focus-three", assignments: {} },
+    tags: { version: 1, icons: [] },
+    calendars: [],
+    activities: [
+      {
+        id: "one",
+        title: "Design review",
+        start: "2026-12-03T10:00:00Z",
+        end: "2026-12-03T11:00:00Z",
+        allDay: false,
+      },
+    ],
+    widgetData: {},
+  };
+  const task = {
+    id: "task",
+    title: "Compact layout task",
+    due: "2026-12-03",
+    completed: false,
+    createdAt: 1,
+  };
+  const ui = app({
+    clock,
+    savedDashboard: JSON.stringify(config),
+    savedTasks: JSON.stringify([task]),
+    calendarSize: { width: 600, height: 450 },
+  });
+  try {
+    const { w, wait, button } = ui;
+    await wait(
+      () => w.document.querySelectorAll(".calendar-time-column").length === 3,
+    );
+    assert.equal(
+      w.document.querySelector("[data-calendar-view]").dataset.calendarView,
+      "days",
+    );
+    const heading = w.document.querySelector(".today-heading");
+    assert.ok(
+      heading.querySelector(".today-count").textContent.includes("0 of 1"),
+    );
+    assert.ok(heading.querySelector('[role="progressbar"]'));
+    assert.ok(heading.querySelector('[aria-label="New task"]'));
+    button("Complete: Compact layout task").click();
+    await wait(
+      () =>
+        heading
+          .querySelector('[role="progressbar"]')
+          .getAttribute("aria-valuenow") === "100",
+    );
+    const dayColumn = w.document.querySelector(
+      '.calendar-time-column[data-day="2026-12-03"]',
+    );
+    dayColumn.dispatchEvent(
+      new w.MouseEvent("click", { bubbles: true, clientY: 608, clientX: 100 }),
+    );
+    const editor = await wait(() => w.document.querySelector("dialog"));
+    assert.equal(
+      editor.querySelector('input[type="date"]').value,
+      "2026-12-03",
+    );
+    assert.equal(editor.querySelector('input[type="time"]').value, "09:30");
+    assert.equal(
+      editor.querySelector("select"),
+      null,
+      "Recurrence choices stay inside the scrollable form",
+    );
+    button("Work", editor).click();
+    button("Weekly", editor).click();
+    await ui.submit(editor, "Scheduled from slot");
+    await wait(() => !w.document.querySelector("dialog"));
+    const added = JSON.parse(
+      w.localStorage.getItem("daylight.dashboard.v1"),
+    ).activities.find((a) => a.title === "Scheduled from slot");
+    assert.equal(added.category, "work");
+    assert.equal(added.recurrence, "weekly");
+    const date = w.document.querySelector(".calendar-time-scroll").dataset
+      .visibleDays;
+    button("Next day").click();
+    await wait(
+      () =>
+        w.document.querySelector(".calendar-time-scroll").dataset
+          .visibleDays !== date,
+    );
+    assert.equal(
+      w.document
+        .querySelector(".calendar-time-scroll")
+        .dataset.visibleDays.split(",")[0],
+      "2026-12-04",
+    );
+    button("Previous day").click();
+    await wait(() => w.document.querySelector('[data-event-id="one"]'));
+    w.document.querySelector('[data-event-id="one"]').click();
+    const detail = await wait(() => w.document.querySelector("dialog"));
+    assert.ok(detail.textContent.includes("Design review"));
+    button("Close").click();
+    await wait(() => !w.document.querySelector("dialog"));
+    button("Expand calendar").click();
+    await wait(() => button("Month"));
+    button("Month").click();
+    await wait(() => w.document.querySelector(".month-grid"));
+    assert.ok(
+      w.document.querySelector(".month-grid .category-mixed"),
+      "Work and personal events produce a mixed day",
+    );
+    assert.equal(w.document.querySelectorAll(".month-grid .outside").length, 0);
+    assert.ok(
+      w.document.querySelectorAll(".month-grid>button").length >= 28 &&
+        w.document.querySelectorAll(".month-grid>button").length <= 31,
+    );
+    button("Back to widgets").click();
+    await wait(() => button("Edit layout"));
+    button("Edit layout").click();
+    const picker = await wait(() => w.document.querySelector(".layout-dialog"));
+    assert.equal(picker.querySelectorAll(".layout-choice").length, 24);
+    [...picker.querySelectorAll(".layout-choice")]
+      .find((b) => b.textContent.includes("Six equal tiles"))
+      .click();
+    await wait(() => w.document.querySelectorAll(".widget-slot").length === 6);
+    assert.equal(
+      [...w.document.querySelectorAll(".widget-slot")].filter(
+        (s) => !s.dataset.widget,
+      ).length,
+      2,
+    );
+    assert.deepEqual(ui.errors, []);
+  } finally {
+    ui.close();
+  }
+  const incomplete = app({
+    clock,
+    calendarSize: { width: 600, height: 450 },
+    savedDashboard: JSON.stringify({
+      ...config,
+      calendars: [
+        {
+          id: "bad",
+          name: "Unsupported zone",
+          importedAt: clock,
+          content:
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:unknown\r\nDTSTART;TZID=Unknown/Zone:20261203T100000\r\nSUMMARY:Unknown\r\nEND:VEVENT\r\nEND:VCALENDAR",
+        },
+      ],
+    }),
+  });
+  try {
+    await incomplete.wait(() =>
+      incomplete.w.document.querySelector(".calendar-warnings"),
+    );
+    assert.equal(
+      incomplete.w.document.querySelectorAll(".calendar-free-slot").length,
+      0,
+      "Incomplete calendar imports cannot claim that the remaining time is free",
+    );
+    assert.deepEqual(incomplete.errors, []);
+  } finally {
+    incomplete.close();
+  }
+  console.log(
+    "PASS: large calendar has three date columns, day navigation/details work, task metrics share the Today header, and six-slot layouts preserve empty spaces.",
+  );
+}
 (async () => {
   console.log("RUN Windows media regression");
   await windowsMediaWithoutWebPlayer();
   await isolatedProgressFlow();
   await widgetAudioControls();
   await removedGainSettings();
+  await largeCalendarAndFocusLayouts();
+  await calendarFollowsTime();
+  await holdToChangeWidget();
+  await layoutCalendarAndTags();
+  await corruptedDashboard();
   await taskFlow();
   await corruptedData();
   await embeddedFlow();

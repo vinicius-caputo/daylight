@@ -1,0 +1,469 @@
+.tasks-card .today-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: 7px 0 12px;
+}
+.today-metrics {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.tasks-card .today-heading .today-count {
+  margin: 0;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.3;
+  min-width: 0;
+}
+.today-metrics .progress-track {
+  flex: 1;
+  min-width: 24px;
+  max-width: 140px;
+  height: 4px;
+  margin: 0;
+}
+.tasks-card .title-line {
+  min-width: 0;
+  gap: 9px;
+}
+.task-add-button {
+  min-width: 40px;
+}
+.service-card .service-heading strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container widget (max-width:520px) {
+  .tasks-card .today-heading {
+    gap: 9px;
+  }
+  .tasks-card .today-heading .date-pill {
+    display: none;
+  }
+  .task-add-button {
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
+    padding: 0;
+    gap: 0;
+  }
+  .task-add-button > span {
+    display: none;
+  }
+  .today-metrics {
+    gap: 8px;
+  }
+}
+@container widget (max-width:300px) {
+  .tasks-card .today-heading {
+    gap: 7px;
+  }
+  .tasks-card .today-heading h1 {
+    font-size: 22px;
+  }
+  .tasks-card .today-heading .today-count {
+    font-size: 12px;
+  }
+  .task-count-label {
+    display: none;
+  }
+  .today-metrics {
+    gap: 6px;
+  }
+  .today-metrics .progress-track {
+    min-width: 20px;
+  }
+  .task-add-button {
+    width: 38px;
+    min-width: 38px;
+    height: 40px;
+    min-height: 40px;
+  }
+}
+@container widget (max-height:190px) {
+  .tasks-card {
+    padding: 4px 14px 0;
+  }
+  .tasks-card .card-heading {
+    height: 30px;
+  }
+  .tasks-card .card-heading .icon-button {
+    height: 32px;
+    width: 34px;
+  }
+  .tasks-card .widget-title-button {
+    min-height: 30px;
+  }
+  .tasks-card .today-heading {
+    margin: 3px 0 6px;
+  }
+  .tasks-card .today-heading h1 {
+    font-size: 24px;
+  }
+  .tasks-card .task-row,
+  .tasks-card .task-check,
+  .tasks-card .task-title {
+    min-height: 40px;
+  }
+  .tasks-card .task-title {
+    padding-top: 6px;
+    padding-bottom: 6px;
+    font-size: 16px;
+  }
+  .tasks-card .today-empty {
+    min-height: 44px;
+    padding: 2px;
+    gap: 0;
+  }
+  .tasks-card .today-empty h3 {
+    display: none;
+  }
+  .service-card {
+    padding: 4px 12px;
+  }
+  .service-heading,
+  .spotify-card .service-heading {
+    min-height: 28px;
+  }
+  .service-heading .service-icon {
+    width: 27px;
+    height: 27px;
+    border-radius: 9px;
+  }
+  .service-heading .service-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+  .service-heading strong {
+    font-size: 16px;
+  }
+  .spotify-card .spotify-summary {
+    min-height: 36px;
+    padding: 2px 0;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .spotify-card .album-cover,
+  .spotify-card .record-art {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+  .spotify-card .spotify-summary h3 {
+    font-size: 16px;
+    -webkit-line-clamp: 1;
+    line-height: 1.2;
+  }
+  .spotify-card .spotify-summary p {
+    font-size: 12px;
+    line-height: 1.2;
+    margin-top: 2px;
+  }
+  .spotify-card .media-source {
+    display: none;
+  }
+  .spotify-card .media-progress {
+    margin: 1px 0 5px;
+  }
+  .spotify-card .media-progress progress {
+    height: 3px;
+  }
+  .spotify-card .media-times {
+    font-size: 10px;
+    line-height: 12px;
+    margin-top: 2px;
+  }
+  .spotify-card .player-controls {
+    min-height: 36px;
+  }
+  .spotify-card .player-controls .icon-button {
+    height: 36px;
+    width: 36px;
+  }
+  .spotify-card .play-button {
+    height: 36px;
+    width: 36px;
+  }
+  .spotify-card .transport-controls {
+    gap: 8px;
+  }
+  .discord-card .channel-heading {
+    min-height: 28px;
+  }
+  .discord-card .channel-heading h3 {
+    font-size: 16px;
+  }
+  .discord-card .channel-heading > span {
+    font-size: 11px;
+  }
+  .discord-card .voice-member {
+    min-height: 32px;
+    gap: 7px;
+    padding: 2px 5px;
+  }
+  .discord-card .voice-avatar {
+    height: 26px;
+    width: 26px;
+  }
+  .discord-card .voice-name {
+    font-size: 15px;
+  }
+  .discord-card .voice-empty {
+    font-size: 13px;
+    min-height: 32px;
+  }
+  .calendar-card .card-heading {
+    height: 32px;
+  }
+  .calendar-card .card-heading .icon-button {
+    width: 34px;
+    height: 34px;
+  }
+  .calendar-card .calendar-empty p {
+    display: none;
+  }
+  .calendar-card .calendar-empty h3 {
+    font-size: 16px;
+  }
+  .calendar-card .calendar-empty .text-button {
+    display: none;
+  }
+}
+@container widget (min-width:300px) and (max-height:190px) {
+  .discord-heading {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .discord-heading .service-heading {
+    gap: 6px;
+  }
+  .discord-heading .service-heading strong {
+    font-size: 16px;
+  }
+  .discord-audio-controls {
+    order: 0;
+    flex-basis: auto;
+    gap: 8px;
+  }
+  .discord-audio-controls .icon-button {
+    height: 34px;
+    width: 32px;
+    border-radius: 9px;
+  }
+  .discord-heading > .icon-button {
+    height: 34px;
+    width: 32px;
+  }
+}
+@container widget (max-width:280px) and (max-height:190px) {
+  .spotify-card .transport-controls {
+    gap: 3px;
+  }
+  .spotify-card .player-controls {
+    grid-template-columns: 32px minmax(0, 1fr) 32px;
+    gap: 3px;
+  }
+  .spotify-card .player-controls .icon-button {
+    width: 32px;
+  }
+}
+@container widget (min-width:600px) and (max-height:190px) {
+  .spotify-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 250px;
+    grid-template-rows: 28px minmax(0, 1fr) 40px;
+    column-gap: 20px;
+    padding: 8px 16px;
+  }
+  .spotify-card .service-heading {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .spotify-card .spotify-summary {
+    grid-column: 1;
+    grid-row: 2/4;
+    align-self: center;
+    gap: 14px;
+  }
+  .spotify-card .album-cover,
+  .spotify-card .record-art {
+    height: 56px;
+    width: 56px;
+    border-radius: 12px;
+  }
+  .spotify-card .spotify-summary h3 {
+    font-size: 20px;
+  }
+  .spotify-card .spotify-summary p {
+    font-size: 14px;
+    margin-top: 5px;
+  }
+  .spotify-card .media-progress {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+    margin-bottom: 7px;
+  }
+  .spotify-card .player-controls {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .spotify-card .player-controls .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+  .spotify-card .play-button {
+    height: 40px;
+    width: 40px;
+  }
+  .discord-card {
+    display: grid;
+    grid-template-columns: minmax(160px, 0.7fr) minmax(0, 1.3fr);
+    grid-template-rows: 36px minmax(0, 1fr);
+    gap: 6px 16px;
+    padding: 8px 16px;
+  }
+  .discord-card .discord-heading {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .discord-card .channel-heading {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: center;
+  }
+  .discord-card .voice-members {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow: auto;
+    padding: 0;
+  }
+  .discord-card .voice-member {
+    min-width: max-content;
+    min-height: 40px;
+  }
+  .discord-card .voice-name {
+    max-width: 150px;
+  }
+  .discord-card .voice-empty {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+  }
+  .calendar-card[data-calendar-view="day"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-rows: 36px minmax(0, 1fr);
+    column-gap: 14px;
+    padding: 8px 16px;
+  }
+  .calendar-card[data-calendar-view="day"] > .card-heading {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .calendar-card[data-calendar-view="day"] > .calendar-date-nav {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+  .calendar-card[data-calendar-view="day"] > .calendar-content {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .calendar-card[data-calendar-view="day"] .calendar-agenda {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    overflow: auto;
+  }
+  .calendar-card[data-calendar-view="day"] .calendar-event {
+    flex: 0 0 min(290px, 80%);
+    min-height: 0;
+    padding: 6px 0;
+  }
+  .calendar-card[data-calendar-view="day"] .calendar-empty {
+    width: 100%;
+    min-width: 0;
+  }
+}
+@container widget (min-height:400px) and (min-width:300px) {
+  .spotify-card .spotify-summary {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    gap: 18px;
+  }
+  .spotify-card .album-cover,
+  .spotify-card .record-art {
+    width: 110px;
+    height: 110px;
+    border-radius: 20px;
+  }
+  .spotify-card .spotify-summary h3 {
+    font-size: 23px;
+  }
+  .spotify-card .spotify-summary p {
+    font-size: 17px;
+  }
+}
+.discord-heading .discord-audio-controls {
+  order: 0;
+  flex-basis: auto;
+  justify-content: flex-end;
+}
+@container widget (max-width:365px) {
+  .discord-heading {
+    flex-wrap: nowrap;
+  }
+  .discord-heading .service-heading .service-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .discord-heading .service-heading strong {
+    font-size: 14px;
+  }
+  .discord-heading .discord-audio-controls {
+    gap: 8px;
+  }
+  .discord-heading .discord-audio-controls .icon-button {
+    width: 32px;
+    height: 36px;
+  }
+}
+@container widget (min-width:600px) and (max-height:190px) {
+  .calendar-card[data-calendar-view="day"] > .card-heading {
+    grid-column: 1/-1;
+  }
+  .calendar-card[data-calendar-view="day"] > .card-heading .calendar-date-nav {
+    max-width: 400px;
+    margin-left: auto;
+  }
+}
+
+.discord-heading .service-heading .service-icon {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  flex-shrink: 0;
+  border-radius: 12px;
+}
+.discord-heading .service-heading .service-icon > svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+
+.keep-awake.active {
+  color: #ffe0a3;
+  background: #dab26f28;
+  box-shadow: inset 0 0 0 1px #efd09d50;
+}

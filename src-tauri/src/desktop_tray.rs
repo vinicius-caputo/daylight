@@ -25,10 +25,8 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
 }
 pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     // Closing account/login windows must still close them normally.
-    if window.label() != "main" || window.app_handle().tray_by_id(TRAY_ID).is_none() { return; }
-    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-        // Keep the main webviews alive for playback and voice; a hide failure leaves the window visible.
-        api.prevent_close();
-        let _ = window.hide();
+    if window.label() != "main" { return; }
+    if let tauri::WindowEvent::CloseRequested { .. } = event {
+        window.app_handle().exit(0);
     }
 }

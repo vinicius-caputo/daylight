@@ -1034,14 +1034,16 @@ main {
 }
 .toast {
   position: fixed;
-  bottom: 18px;
+  top: 80dvh;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 8px 10px 8px 18px;
-  max-width: min(650px, calc(100vw - 30px));
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(40dvh - 24px);
+  overflow-y: auto;
   border-radius: 16px;
   background: #252f45f5;
   z-index: 10;

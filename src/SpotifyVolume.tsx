@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Volume2, VolumeX, LoaderCircle } from "lucide-react";
 import { invoke, isDesktop } from "./bridge";
@@ -69,7 +69,7 @@ export function SpotifyVolume({
     commit();
     setOpen(false);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     setOpen(false);
     setValue(null);
   }, [source]);

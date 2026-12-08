@@ -7,11 +7,13 @@ mod media_progress;
 mod spotify_volume;
 mod desktop_tray;
 mod navigation;
+mod tag_images;
+mod keep_awake;
 use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{Manager, State};
 use storage::{Database, Task};
-struct AppState { db: Database, browser: browser::BrowserState, progress: media_progress::ProgressState }
+struct AppState { db: Database, browser: browser::BrowserState, progress: media_progress::ProgressState, awake: std::sync::atomic::AtomicBool }
 
 #[tauri::command]
 async fn dashboard_command(app: tauri::AppHandle, webview: tauri::Webview, state: State<'_, AppState>, command: String, args: Value) -> Result<Value, String> {
@@ -24,6 +26,21 @@ async fn dashboard_command(app: tauri::AppHandle, webview: tauri::Webview, state
         return Err("Turn off game mode to type or open apps.".into());
     }
     match command.as_str() {
+        "get_keep_awake" => Ok(json!(state.awake.load(std::sync::atomic::Ordering::Acquire))),
+        "set_keep_awake" => { let enabled=keep_awake::set(&webview.window(),args["enabled"].as_bool().ok_or("Invalid keep awake mode.")?).await?;state.awake.store(enabled,std::sync::atomic::Ordering::Release);Ok(json!(enabled)) },
+        "load_dashboard" => state.db.dashboard(),
+        "save_dashboard" => { state.db.save_dashboard(&args["config"])?; Ok(Value::Null) },
+        "resolve_tag_images" => {
+            let config = state.db.dashboard()?;
+            tauri::async_runtime::spawn_blocking(move || tag_images::resolve(&config)).await.map_err(|_| "Could not load local tag images.".into())
+        },
+        "open_web_link" => {
+            if state.browser.game_mode.load(std::sync::atomic::Ordering::Acquire) { return Err("Turn off game mode to open links.".into()); }
+            let target = url::Url::parse(args["url"].as_str().ok_or("No link specified.")?).map_err(|_| "Invalid link.")?;
+            if !["https", "http"].contains(&target.scheme()) || target.host_str().is_none() || !target.username().is_empty() || target.password().is_some() { return Err("Invalid link.".into()); }
+            webbrowser::open(target.as_str()).map_err(|_| "Could not open the browser.")?;
+            Ok(Value::Null)
+        },
         "load_tasks" => serde_json::to_value(state.db.tasks()?).map_err(|e| e.to_string()),
         "save_tasks" => { let tasks: Vec<Task> = serde_json::from_value(args["tasks"].clone()).map_err(|_| "Invalid tasks.")?; state.db.save_tasks(tasks)?; Ok(Value::Null) },
         "load_settings" => { let saved = state.db.settings()?; Ok(json!({"fullscreen":saved.fullscreen,"ambientArtwork":saved.ambient_artwork,"progressEnabled":saved.progress_enabled})) },
@@ -66,7 +83,7 @@ pub fn run() {
         let directory = app.path().app_data_dir()?; std::fs::create_dir_all(&directory)?;
         let db = Database::open(&directory.join("daylight.sqlite3")).map_err(std::io::Error::other)?;
         let settings = db.settings().map_err(std::io::Error::other)?;
-        app.manage(AppState { db, browser: browser::BrowserState::default(), progress: media_progress::ProgressState::new(settings.progress_enabled) });
+        app.manage(AppState { db, browser: browser::BrowserState::default(), progress: media_progress::ProgressState::new(settings.progress_enabled), awake: std::sync::atomic::AtomicBool::new(false) });
         desktop_tray::install(app)?;
         media_progress::start(app.handle().clone());
         if let Some(window) = app.get_webview_window("main") {
