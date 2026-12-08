@@ -172,3 +172,8 @@ Impede suspensão e desligamento da tela por inatividade, mas não cancela suspe
 ## Foco maior na 0.16.1
 
 Wider focus + tall + 2 right amplia o primeiro widget à esquerda, com proporções 1,65 : 1 : 1. O painel central continua vertical e os dois da direita compartilham a última coluna. Focus + wider tall + 2 right (centro maior) e Focus + tall + 2 right (original) continuam disponíveis, com suas distribuições salvas preservadas.
+
+
+## Updates and application version (0.17.0)
+
+Settings ends with the current package version. The startup update dialog belongs to the host, not to individual widgets. It waits for widget editors and layout/settings dialogs to close and for game mode/remote views to end. Installing an update flushes pending task, settings and dashboard writes. See [updates.md](updates.md) for packaging, signing and portable-copy behavior.

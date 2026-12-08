@@ -212,6 +212,8 @@ try {
       },
       invoke: async (command, args = {}) => {
         switch (command) {
+          case "check_update":
+            return null;
           case "load_tasks":
             return tasks;
           case "save_tasks":

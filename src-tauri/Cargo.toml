@@ -1,9 +1,9 @@
 [package]
 name = "mini-monitor"
-version = "0.16.4"
+version = "0.17.0"
 description = "A quiet dashboard for a small touchscreen"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.90"
 
 [lib]
 name = "mini_monitor_lib"
@@ -24,6 +24,7 @@ url = "2"
 webbrowser = "1"
 
 [target.'cfg(windows)'.dependencies]
+tauri-plugin-updater = "=2.13.0"
 windows = { version = "=0.62.2", features = ["Media_Control", "Storage_Streams", "Foundation", "Win32_System_WinRT", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Media_Audio", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Threading", "Win32_System_Power"] }
 
 [profile.release]

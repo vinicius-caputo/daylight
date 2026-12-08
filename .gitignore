@@ -14,3 +14,7 @@ artifacts/
 .codex/
 .aws/
 output/
+
+# Private updater signing keys (public key lives in tauri.conf.json)
+.updater-keys/
+release-assets/

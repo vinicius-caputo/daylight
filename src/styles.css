@@ -1748,3 +1748,73 @@ main {
   border: 2px solid #1b2030;
   box-shadow: 0 0 10px #ff566f55;
 }
+
+.settings-version {
+  margin-top: 24px;
+  padding: 18px 0 4px;
+  border-top: 1px solid #ffffff18;
+  color: #aebad0;
+  font-size: 14px;
+  text-align: center;
+}
+.update-dialog {
+  width: min(540px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.update-dialog:not([open]) {
+  display: none;
+}
+.update-dialog .dialog-heading {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 20px 24px 8px;
+}
+.update-body {
+  min-height: 0;
+  padding: 12px 24px 20px;
+  overflow-y: auto;
+}
+.update-version {
+  font-size: 24px;
+  font-weight: 650;
+}
+.update-current {
+  color: #aebad0;
+  margin-top: 6px;
+}
+.update-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 18px 0;
+  line-height: 1.5;
+}
+.update-description {
+  font-size: 15px;
+  color: #c1cbdd;
+  line-height: 1.5;
+  margin-top: 18px;
+}
+.update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 16px 24px;
+  border-top: 1px solid #ffffff18;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.update-actions button {
+  min-height: 44px;
+}
+.update-progress {
+  margin-top: 18px;
+}
+.update-progress progress {
+  width: 100%;
+  margin-top: 12px;
+  accent-color: #b9cff7;
+}

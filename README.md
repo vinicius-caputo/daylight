@@ -21,15 +21,17 @@ Daylight runs on the same Windows PC as your games and apps. The small monitor i
 ## Screenshots
 
 <!-- screenshots:start -->
+
 ![Daylight dashboard: calendar, tasks, Spotify and Discord](docs/screenshots/dashboard.png)
 
-| Weekly calendar | Layout selection |
-| --- | --- |
+| Weekly calendar                                                                         | Layout selection                                                              |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | ![Calendar week view with activities and free time](docs/screenshots/calendar-week.png) | ![Layout picker with previews and fixed action](docs/screenshots/layouts.png) |
 
 ![Opaque keep-awake notification near the bottom of the display](docs/screenshots/keep-awake.png)
 
 Screenshots show the real interface at **1024 × 600**, populated with fictional demo data. Spotify/Discord data is simulated; these images do not show live accounts.
+
 <!-- screenshots:end -->
 
 ## Features
@@ -70,17 +72,25 @@ Turn task tags such as `[design]` into icons with a JSON alias list in **Setting
 The distributed build targets **Windows x64** and requires the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). You do not need Node.js or Rust to run the executable.
 
 1. Open [Releases](https://github.com/vinicius-caputo/daylight/releases) and choose a version.
-2. Download `Daylight-<version>-x64.exe`. This is the portable app, not an installer: move it to a folder where you want to keep it and launch it.
+2. From version 0.17.0, download and run **`Daylight-<version>-x64-setup.exe`** to install Daylight and enable in-app updates. The separate `Daylight-<version>-x64.exe` is a portable copy; it offers the installer download when a newer version is detected.
 3. If WebView2 Runtime is missing, install Microsoft's **Evergreen Runtime** from the link above.
 4. Move the window to the small monitor, maximize it and choose your layout.
 
 A matching `.sha256` file is included with each automated portable release. To calculate the downloaded file's checksum in PowerShell:
 
 ```powershell
-Get-FileHash .\Daylight-0.16.4-x64.exe -Algorithm SHA256
+Get-FileHash .\Daylight-0.17.0-x64-setup.exe -Algorithm SHA256
 ```
 
 Compare it with the `.sha256` file from the **same release**. Windows and WSL builds of the same version can have different hashes.
+
+## Updates
+
+Starting with 0.17.0, Daylight checks for newer signed releases once when it opens. A popup offers **Later** or **Update now**, with download progress and installation/relaunch for installed copies. It waits until you finish editing or leave game mode. An offline check does not interrupt startup.
+
+Install the first updater-enabled release manually using the setup executable. Portable copies offer **Download installer** instead of replacing a running loose executable. Existing local tasks, calendars and settings use the same data directory. The current version is shown at the bottom of **Settings**.
+
+Maintainers: see [signed update setup and release instructions](docs/updates.md) for the signing key, GitHub Secret and generated manifest.
 
 ## Getting started
 
@@ -162,6 +172,7 @@ tests/                 Task, calendar, media and UI checks
 npm run build
 npm test
 npm run test:widgets
+npm run test:release
 npm run test:dom
 npm run test:adapters
 npm run test:progress
@@ -183,6 +194,6 @@ Screenshots use fictional demo data and make no connections to Spotify or Discor
 
 ## Releases
 
-The [Windows workflow](.github/workflows/windows.yml) tests and builds pushes to `main`. A successful run publishes a version tag, portable executable and SHA-256 using the version in the manifests and notes in `docs/releases/`. Existing published releases are preserved. Screenshot generation also uploads a gallery artifact and updates this README on the default branch.
+The [Windows workflow](.github/workflows/windows.yml) tests and builds pushes to `main`. A successful run publishes a version tag, portable executable, setup installer, signed updater artifact, latest.json and SHA-256 files using the version in the manifests and notes in `docs/releases/`. Existing published releases are preserved. Screenshot generation also uploads a gallery artifact and updates this README on the default branch.
 
 Third-party vendored code retains its licenses in `vendor/`. Spotify and Discord names/icons belong to their respective owners. Daylight is an independent project.

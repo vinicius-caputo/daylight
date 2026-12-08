@@ -15,6 +15,7 @@ function app({
   clock,
   calendarSize,
   onKeepAwake,
+  updateService,
 } = {}) {
   const dom = new JSDOM(html, {
     url: "http://127.0.0.1:1420",
@@ -94,6 +95,18 @@ function app({
     w.localStorage.setItem("daylight.dashboard.v1", savedDashboard);
   let awake = false;
   const dashboardInvoke = (delegate) => async (command, args) => {
+    if (command === "check_update")
+      return (await updateService?.check()) ?? null;
+    if (command === "install_update")
+      return updateService.install(args.version);
+    if (command === "update_progress")
+      return (
+        updateService?.progress?.() ?? {
+          phase: "downloading",
+          downloaded: 25,
+          total: 100,
+        }
+      );
     if (command === "get_keep_awake") return awake;
     if (command === "set_keep_awake") {
       await onKeepAwake?.(args.enabled);
@@ -1884,6 +1897,169 @@ async function largeCalendarAndFocusLayouts() {
     "PASS: large calendar has three date columns, day navigation/details work, task metrics share the Today header, and six-slot layouts preserve empty spaces.",
   );
 }
+
+async function appUpdates() {
+  const version = JSON.parse(
+    fs.readFileSync(path.join(root, "package.json"), "utf8"),
+  ).version;
+  const release = {
+    version: "99.0.0",
+    currentVersion: version,
+    notes: "A new release <b>plain text</b>",
+    canInstall: true,
+    releaseUrl:
+      "https://github.com/vinicius-caputo/daylight/releases/tag/v99.0.0",
+  };
+  const writes = [];
+  const desktop = {
+    onServices() {
+      return () => {};
+    },
+    async invoke(command) {
+      if (command === "load_tasks") return [];
+      if (command === "service_state")
+        return {
+          active: null,
+          spotify: { media: null },
+          discord: { voice: null, audio: null, notifications: null },
+        };
+      if (command === "load_settings")
+        return {
+          fullscreen: false,
+          ambientArtwork: true,
+          progressEnabled: true,
+        };
+      if (["save_tasks", "save_settings"].includes(command)) {
+        writes.push(command);
+        return;
+      }
+      if (["focus_editor", "open_web_link"].includes(command)) {
+        writes.push(command);
+        return;
+      }
+      if (command === "get_spotify_progress") return null;
+      throw new Error("Unexpected update fixture command: " + command);
+    },
+  };
+  let checks = 0,
+    installs = 0,
+    rejectInstall;
+  const ui = app({
+    desktop,
+    updateService: {
+      async check() {
+        checks++;
+        return release;
+      },
+      install(requested) {
+        assert.equal(requested, release.version);
+        installs++;
+        writes.push("install");
+        return new Promise((_, reject) => {
+          rejectInstall = reject;
+        });
+      },
+    },
+  });
+  try {
+    await ui.wait(() => ui.button("Update now"));
+    assert.equal(checks, 1, "StrictMode uses one startup check");
+    assert.equal(
+      ui.w.document.querySelector(".update-notes b"),
+      null,
+      "Release notes are text, not HTML",
+    );
+    ui.button("Update now").click();
+    await ui.wait(() => installs === 1);
+    assert.deepEqual(writes, ["save_tasks", "save_settings", "install"]);
+    await ui.wait(() => ui.w.document.body.textContent.includes("25%"));
+    assert.equal(ui.button("Later").disabled, true);
+    assert.equal(ui.button("Close").disabled, true);
+    const dialog = ui.w.document.querySelector("dialog");
+    const event = new ui.w.Event("cancel", { cancelable: true, bubbles: true });
+    dialog.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, true);
+    assert.equal(dialog.hasAttribute("open"), true);
+    rejectInstall(new Error("Signature verification failed"));
+    await ui.wait(
+      () => ui.button("Update now") && !ui.button("Update now").disabled,
+    );
+    assert.match(
+      ui.w.document.querySelector('[role="alert"]').textContent,
+      /Signature verification failed/,
+    );
+    assert.equal(installs, 1);
+    ui.button("Later").click();
+    await ui.wait(() => !ui.w.document.querySelector(".update-dialog"));
+    ui.button("Settings").click();
+    await ui.wait(() => ui.w.document.querySelector(".settings-version"));
+    assert.equal(
+      ui.w.document.querySelector(".settings-version").textContent,
+      "Daylight " + version,
+    );
+    ui.button("Close").click();
+    await ui.wait(() => !ui.w.document.querySelector("dialog"));
+    assert.equal(checks, 1);
+    assert.deepEqual(ui.errors, []);
+  } finally {
+    ui.close();
+  }
+  const portable = app({
+    desktop,
+    updateService: {
+      check: async () => ({ ...release, canInstall: false }),
+      install: () => {
+        throw Error("Portable must not install");
+      },
+    },
+  });
+  try {
+    await portable.wait(() => portable.button("Download installer"));
+    assert.equal(portable.button("Update now"), undefined);
+    portable.button("Download installer").click();
+    await portable.wait(
+      () => !portable.w.document.querySelector(".update-dialog"),
+    );
+    assert.equal(writes.at(-1), "open_web_link");
+  } finally {
+    portable.close();
+  }
+  for (const check of [
+    async () => null,
+    async () => {
+      throw Error("Offline");
+    },
+  ]) {
+    let called = false;
+    const quiet = app({
+      desktop,
+      updateService: {
+        check: async () => {
+          called = true;
+          return check();
+        },
+      },
+    });
+    try {
+      await quiet.wait(() => called && quiet.button("New task"));
+      assert.equal(
+        Boolean(quiet.w.document.querySelector(".update-dialog")),
+        false,
+      );
+      assert.equal(
+        Boolean(quiet.w.document.querySelector(".toast")),
+        false,
+        quiet.w.document.querySelector(".toast")?.textContent,
+      );
+      assert.deepEqual(quiet.errors, []);
+    } finally {
+      quiet.close();
+    }
+  }
+  console.log(
+    "PASS: update startup deduplication, confirmation, save-before-install, progress, blocked dismissal, signature failure, portable fallback, offline startup and settings version.",
+  );
+}
 (async () => {
   console.log("RUN Windows media regression");
   await windowsMediaWithoutWebPlayer();
@@ -1898,6 +2074,7 @@ async function largeCalendarAndFocusLayouts() {
   await taskFlow();
   await corruptedData();
   await embeddedFlow();
+  await appUpdates();
   console.log(
     "DOM checks passed; visual layout and live sites are not tested.",
   );

@@ -9,11 +9,12 @@ mod desktop_tray;
 mod navigation;
 mod tag_images;
 mod keep_awake;
+mod updates;
 use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{Manager, State};
 use storage::{Database, Task};
-struct AppState { db: Database, browser: browser::BrowserState, progress: media_progress::ProgressState, awake: std::sync::atomic::AtomicBool }
+struct AppState { updates: updates::Updates, db: Database, browser: browser::BrowserState, progress: media_progress::ProgressState, awake: std::sync::atomic::AtomicBool }
 
 #[tauri::command]
 async fn dashboard_command(app: tauri::AppHandle, webview: tauri::Webview, state: State<'_, AppState>, command: String, args: Value) -> Result<Value, String> {
@@ -25,7 +26,18 @@ async fn dashboard_command(app: tauri::AppHandle, webview: tauri::Webview, state
     if state.browser.game_mode.load(std::sync::atomic::Ordering::Acquire) && ["open_service", "reload_service", "clear_service_session", "open_external", "focus_editor", "discord_audio_settings", "spotify_devices"].contains(&command.as_str()) {
         return Err("Turn off game mode to type or open apps.".into());
     }
+    if state.updates.installing() && !["update_progress"].contains(&command.as_str()) {
+        return Err("Please wait for the update to finish.".into());
+    }
     match command.as_str() {
+        "check_update" => serde_json::to_value(updates::check(&app, &state.updates).await?).map_err(|e| e.to_string()),
+        "update_progress" => serde_json::to_value(state.updates.progress()).map_err(|e| e.to_string()),
+        "install_update" => {
+            if state.browser.game_mode.load(std::sync::atomic::Ordering::Acquire) { return Err("Turn off game mode to install updates.".into()); }
+            if browser::snapshot(&app)?.active.is_some() { return Err("Return to widgets to install updates.".into()); }
+            updates::install(&state.updates, args["version"].as_str().ok_or("No update version specified.")?).await?;
+            Ok(Value::Null)
+        },
         "get_keep_awake" => Ok(json!(state.awake.load(std::sync::atomic::Ordering::Acquire))),
         "set_keep_awake" => { let enabled=keep_awake::set(&webview.window(),args["enabled"].as_bool().ok_or("Invalid keep awake mode.")?).await?;state.awake.store(enabled,std::sync::atomic::Ordering::Release);Ok(json!(enabled)) },
         "load_dashboard" => state.db.dashboard(),
@@ -83,7 +95,9 @@ pub fn run() {
         let directory = app.path().app_data_dir()?; std::fs::create_dir_all(&directory)?;
         let db = Database::open(&directory.join("daylight.sqlite3")).map_err(std::io::Error::other)?;
         let settings = db.settings().map_err(std::io::Error::other)?;
-        app.manage(AppState { db, browser: browser::BrowserState::default(), progress: media_progress::ProgressState::new(settings.progress_enabled), awake: std::sync::atomic::AtomicBool::new(false) });
+        #[cfg(windows)]
+        app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+        app.manage(AppState { updates: updates::Updates::default(), db, browser: browser::BrowserState::default(), progress: media_progress::ProgressState::new(settings.progress_enabled), awake: std::sync::atomic::AtomicBool::new(false) });
         desktop_tray::install(app)?;
         media_progress::start(app.handle().clone());
         if let Some(window) = app.get_webview_window("main") {

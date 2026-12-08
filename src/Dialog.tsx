@@ -8,11 +8,13 @@ export function Dialog({
   close,
   children,
   className = "",
+  dismissible = true,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   className?: string;
+  dismissible?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     titleId = useId();
@@ -38,15 +40,19 @@ export function Dialog({
       ref={ref}
       className={`dialog glass ${className}`}
       aria-labelledby={titleId}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (dismissible) close();
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) close();
+        if (dismissible && event.target === event.currentTarget) close();
       }}
     >
       <div className="dialog-heading">
         <h2 id={titleId}>{title}</h2>
         <button
           className="icon-button"
+          disabled={!dismissible}
           aria-label="Close"
           title="Close"
           onClick={close}

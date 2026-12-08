@@ -1,3 +1,5 @@
+import { UpdateNotice } from "./UpdateNotice";
+import packageInfo from "../package.json";
 import { useDashboard } from "./useDashboard";
 import { KeepAwake } from "./KeepAwake";
 import { IconButton } from "./IconButton";
@@ -715,6 +717,29 @@ export default function App() {
             </div>
           )}
         </main>
+        <UpdateNotice
+          suspended={
+            !ready ||
+            !configReady ||
+            Boolean(storageError || configError) ||
+            remote ||
+            gameMode ||
+            busy ||
+            Boolean(editor) ||
+            settingsOpen ||
+            layoutOpen ||
+            layoutEditing ||
+            Boolean(pickingSlot) ||
+            view !== "dashboard"
+          }
+          beforeInstall={async () => {
+            await queue.current;
+            await settingsQueue.current;
+            await storeTasks(taskRef.current);
+            await storeSettings(settingsRef.current);
+            await updateConfig((current) => current);
+          }}
+        />
         {notice && (
           <div className="toast" role="status" aria-atomic="true">
             <span>{notice}</span>
@@ -900,6 +925,7 @@ export default function App() {
                 </div>
               ))}
             </div>
+            <p className="settings-version">Daylight {packageInfo.version}</p>
           </Dialog>
         )}
       </div>
