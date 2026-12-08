@@ -273,7 +273,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), 2000);
+    const timer = setTimeout(() => setNotice(""), 3000);
     return () => clearTimeout(timer);
   }, [notice]);
   useEffect(() => {
@@ -716,7 +716,7 @@ export default function App() {
           )}
         </main>
         {notice && (
-          <div className="toast glass" role="status" aria-atomic="true">
+          <div className="toast" role="status" aria-atomic="true">
             <span>{notice}</span>
             <IconButton label="Dismiss message" onClick={() => setNotice("")}>
               <X size={18} />

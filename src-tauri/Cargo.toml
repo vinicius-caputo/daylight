@@ -1,6 +1,6 @@
 [package]
 name = "mini-monitor"
-version = "0.16.3"
+version = "0.16.4"
 description = "A quiet dashboard for a small touchscreen"
 edition = "2021"
 rust-version = "1.82"

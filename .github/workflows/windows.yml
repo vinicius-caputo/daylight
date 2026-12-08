@@ -24,6 +24,14 @@ jobs:
       - run: npm run test:dom
       - run: npx playwright install chromium
       - run: npm run test:ui
+      - run: node scripts/capture-screenshots.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Daylight-screenshots
+          path: |
+            docs/screenshots/*.png
+            README.md
+          if-no-files-found: error
       - run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
       - run: npm run desktop:build
       - name: Prepare portable executable and checksum
@@ -83,3 +91,34 @@ jobs:
             --target "$RELEASE_COMMIT" --title "Daylight $RELEASE_VERSION" \
             --notes-file "docs/releases/$tag.md" --draft
           gh release edit "$tag" --draft=false
+
+  screenshots:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Daylight-screenshots
+          path: .
+      - name: Commit the generated screenshot gallery
+        env:
+          SOURCE_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$SOURCE_COMMIT" ]; then
+            echo 'A newer push is responsible for updating the gallery; screenshots remain in the artifact.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- README.md docs/screenshots/*.png
+          if ! git diff --cached --quiet; then
+            git commit -m 'docs: update screenshot gallery from Windows build'
+            git push origin HEAD:main
+          fi

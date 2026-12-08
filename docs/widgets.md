@@ -1,6 +1,6 @@
 # Widgets, layouts e agenda
 
-Funcionalidades da versão 0.16.3, construídas sobre a base 0.11.0. O app continua em Tauri + Rust + React. As integrações de mídia e voz continuam no host; mover ou ocultar um widget não encerra a webview de Spotify/Discord.
+Funcionalidades da versão 0.16.4, construídas sobre a base 0.11.0. O app continua em Tauri + Rust + React. As integrações de mídia e voz continuam no host; mover ou ocultar um widget não encerra a webview de Spotify/Discord.
 
 ## Usar os layouts
 
@@ -164,7 +164,7 @@ Focus + tall + 2 right usa 1,25 : 1 : 1,4 na 0.15.1: reduz o primeiro painel e a
 
 Focus + wider tall + 2 right mantém o foco à esquerda e dois painéis à direita, com proporções 1,25 : 1,4 : 1. O painel vertical do meio é maior e a coluna direita menor. Focus + tall + 2 right continua disponível com as proporções anteriores.
 
-O café ao lado de Game mode ativa Keep awake. O botão fica destacado quando ativo. Na 0.16.3, a ativação e a desativação mostram um toast glass centralizado horizontalmente a 80% da altura da janela, compartilhado com Game mode. A mensagem fecha em dois segundos ou pelo X, sem exigir hover ou manter foco. Game mode explica que os controles não ativam a janela e que é preciso desligá-lo para digitar ou abrir apps. Usa a [API SetThreadExecutionState do Windows](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate), com ES_CONTINUOUS, ES_DISPLAY_REQUIRED e ES_SYSTEM_REQUIRED na thread principal, sem consultas periódicas ou mudanças nas preferências do Windows. Desativar limpa a solicitação na mesma thread; encerrar o processo também a libera. A navegação entre widgets e webviews mantém o estado. Um novo início do aplicativo começa desativado.
+O café ao lado de Game mode ativa Keep awake. O botão fica destacado quando ativo. Na 0.16.4, a ativação e a desativação mostram um toast opaco centralizado horizontalmente, com 6% de margem inferior (mínimo de 24 px), sem blur e com padding de 20–26 px, compartilhado com Game mode. A mensagem fecha em três segundos ou pelo X, sem exigir hover ou manter foco. Game mode explica que os controles não ativam a janela e que é preciso desligá-lo para digitar ou abrir apps. Usa a [API SetThreadExecutionState do Windows](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate), com ES_CONTINUOUS, ES_DISPLAY_REQUIRED e ES_SYSTEM_REQUIRED na thread principal, sem consultas periódicas ou mudanças nas preferências do Windows. Desativar limpa a solicitação na mesma thread; encerrar o processo também a libera. A navegação entre widgets e webviews mantém o estado. Um novo início do aplicativo começa desativado.
 
 Impede suspensão e desligamento da tela por inatividade, mas não cancela suspensão manual, fechamento da tampa ou proteção de tela. A confirmação do Windows controla o estado exibido; se a API falhar, o app informa o erro. O comportamento de energia real precisa ser validado no Windows.
 

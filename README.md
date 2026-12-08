@@ -1,151 +1,184 @@
-# Daylight 0.16.3 — widgets, calendário e layouts editáveis
+<p align="center">
+  <img src="public/daylight.png" width="96" alt="Daylight logo">
+</p>
 
-Painel Tauri 2 + Rust + React para Windows e monitor touch **1024 × 600**. Hoje/Amanhã ficam à esquerda e Spotify/Discord à direita. O visual mantém vidro escuro, capa desfocada, textos maiores, tela cheia e controles nativos da janela.
+<h1 align="center">Daylight</h1>
+<p align="center"><strong>Your day, music and voice chat — on a second screen.</strong></p>
+<p align="center">A Windows touchscreen dashboard built with Rust, Tauri and React. Designed around a compact 1024 × 600 monitor connected to your main PC.</p>
+<p align="center">
+  <a href="https://github.com/vinicius-caputo/daylight/releases">Download</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="docs/widgets.md">Widget guide</a> ·
+  <a href="https://github.com/vinicius-caputo/daylight/issues">Report an issue</a>
+</p>
 
-**Antivírus — 0.11.0 com alerta pendente:** o usuário informou `Behavior:Win32/DefenseEvasion.A!ml` nesta versão. A ocorrência anterior de Bearfoos também não foi esclarecida. Não usar ou liberar uma cópia bloqueada para testar. Não há confirmação de falso positivo; os registros do processo/ação ainda são necessários. Veja [o registro da investigação](docs/defender-bearfoos-investigation.md).
+## A dashboard that fits your desk
 
-## Novas funcionalidades no código
+Keep today's tasks, upcoming meetings, Spotify controls and your Discord voice channel within reach. Tap a widget's icon or name to expand it, then return to the dashboard when you're done. The dark glass interface can use the current album artwork as its background.
 
-Na 0.16.3, café e Game mode explicam a ativação/desativação em um toast glass, centralizado horizontalmente a 80% da altura da janela. A mensagem desaparece após dois segundos e pode ser dispensada pelo botão X. Os botões mantêm destaque e estado acessível sem tooltip.
+Daylight runs on the same Windows PC as your games and apps. The small monitor is a second display; it does not need a separate computer.
 
-Na 0.16.1, **Wider focus + tall + 2 right** aumenta o primeiro widget à esquerda e reduz a coluna direita, com proporções 1,65 : 1 : 1. As duas variantes anteriores continuam disponíveis, incluindo aquela com o painel central maior.
+## Screenshots
 
-Na 0.16.0, **Focus + wider tall + 2 right** amplia o painel vertical central e reduz a coluna direita, mantendo o layout anterior. O café ao lado de Game mode ativa **Keep awake**, impedindo o desligamento automático da tela e a suspensão por inatividade enquanto o app estiver aberto. Um toast explica o modo ativo; desligar o café restaura o comportamento normal de energia.
+<!-- screenshots:start -->
 
-Na 0.15.0, tocar na grade abre uma atividade com data/horário preenchidos. O formulário tem corpo rolável, ações fixas e recorrência em botões dentro da tela. Criação e importação oferecem Work/Personal; o mês mostra apenas as datas do mês com azul, laranja e degradê misto. Ícones de calendário/Discord têm tamanho preservado. Foram adicionados Focus + 2 middle + tall e Focus + tall + 2 right.
+The screenshot gallery is generated from the actual interface using fictional demo data. The Windows workflow captures the dashboard, weekly calendar, layout picker and keep-awake notification, then adds the images here after a successful run.
 
-Na 0.14.0, fechar a janela principal encerra o Daylight e suas webviews. Os títulos abrem os widgets sem seta extra. Calendar tem navegação junto ao título, importação com Add/Replace/Compare, recorrência diária/semanal/mensal e edição/exclusão de séries na cópia local. Alterações não são enviadas ao Google/Outlook. Compare considera título, horários, fuso e regra de recorrência; não remove duplicatas já existentes.
+To generate the gallery locally, run `npm run docs:screenshots` after installing the development dependencies and Chromium. It writes the images to `docs/screenshots/` and updates this section automatically.
 
-- Vinte e quatro layouts com 1, 2, 3, 4, 5 ou 6 espaços, incluindo o layout Classic anterior. **Edit layout** permite escolher, trocar e ocultar widgets, mantendo a distribuição salva por layout.
-- Tags como `[PAGS]` viram ícones por aliases de um JSON, com imagens HTTPS ou locais. O editor/importação/exportação fica em **Settings → Task tag icons · JSON**.
-- Widget Calendar com lista diária compacta, três dias em colunas nos espaços grandes, visões Day/Week/Month ao expandir e horários livres na grade. Também inclui atividades locais e importação `.ics` / `.zip` do Google Calendar. Os arquivos são cópias locais; a sincronização de contas ainda não foi conectada.
-- Widgets em pastas `src/widgets/<id>/`, descobertos automaticamente no build, com contrato tipado e armazenamento por widget para contribuições pelo GitHub.
+<!-- screenshots:end -->
 
-Uso, formato JSON, limites da agenda e exemplo de novo widget: [guia de widgets](docs/widgets.md). A versão 0.16.3 inclui essas funcionalidades. A compilação não resolve a investigação de antivírus anterior; a validação visual e de contas reais no Windows continua pendente.
+## Features
 
-## Alterações da 0.11.0
+| Widget       | What you can do                                                                                                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tasks**    | Organize Today and Tomorrow, add/edit/complete tasks and see your daily progress. Compact layouts keep the essential controls visible.                                                |
+| **Spotify**  | See the track, artist, cover and progress; play/pause, skip tracks, adjust Spotify volume and open device selection. Expand to the official Spotify Web interface.                    |
+| **Discord**  | See the connected voice channel, participants, avatars and speaking/mute/deafen states. Toggle your microphone/audio, open audio settings and detect unread DMs from the web session. |
+| **Calendar** | Browse Day, Week and Month views, see available time, create recurring activities, and edit or delete events. Import `.ics` files or Google Calendar `.zip` exports.                  |
 
-- O atalho de configurações Discord clica uma vez por etapa e aguarda o carregamento, corrigindo a repetição de abertura durante as consultas de atualização.
-- Bolinha vermelha no ícone do widget ao detectar DMs não lidas nos indicadores públicos do Discord Web. Requer login no Discord dentro do Daylight; não monitora uma sessão separada do aplicativo instalado. O indicador depende da interface renderizada, sem ler o corpo das mensagens ou APIs privadas.
-- Links externos HTTP/HTTPS no Discord abrem o navegador padrão. A navegação do Discord e os fluxos de login continuam dentro do painel; protocolos locais e URLs com credenciais não são abertos.
-- Spotify, volume vertical, progresso, ícone Daylight e bandeja Windows mantidos. Ganho e Bluetooth continuam removidos.
+### Make the layout yours
 
-Detalhes e limites: [notas da versão 0.11.0](docs/release-0.11.0.md).
+- **24 layouts** with one to six spaces: Classic, grids, horizontal/vertical panels and several Focus arrangements.
+- Choose **Edit layout** to select a layout. Press and hold a widget's icon/name to choose which widget occupies that space.
+- Swap or hide widgets without losing their saved data. Each layout remembers its assignments.
+- Headers adapt to the space available: action buttons and the app icon stay usable when the title needs to disappear.
+- Expanded widgets use the screen for tasks, calendars or the official Spotify/Discord web interface.
 
-## Spotify
+### Calendar and task details
 
-O widget funciona com o **Spotify instalado no Windows**, usando os controles públicos de mídia do sistema (SMTC). Não é necessário abrir ou autenticar o player web para obter esses dados. A fonte é identificada como **Spotify on Windows**. Apenas sessões cujo identificador contém Spotify são selecionadas, para não controlar outros aplicativos.
+Calendar widgets show the selected day's appointments in small spaces and multiple days when there is room. Use the day arrows next to the title to browse. In the expanded calendar, tap an empty time interval to start an activity with that date/time filled in.
 
-Os botões do widget enviam play/pause, anterior e próxima à mesma fonte que fornece a faixa. A capa também alimenta o fundo, com blur de 24 px. O efeito pode ser desligado em Configurações.
+Create daily, weekly or monthly recurrence. Mark events as **Work** or **Personal**: month cells use blue for work, orange for personal and a blend when both occur. Import offers **Add**, **Replace** and **Compare** to handle matching titles and schedules. Recurring edits/deletions affect the local series.
 
-Quando o Spotify Web do painel publica dados, o adaptador pode usá-los e acionar os controles do próprio player. O Spotify expandido mantém sua interface oficial, com o tamanho/zoom ajustados à área útil; não há controles de reprodução duplicados na barra superior do Daylight.
+Turn task tags such as `[design]` into icons with a JSON alias list in **Settings → Task tag icons · JSON**. Aliases ignore letter case and support HTTPS or local image paths. Rectangular images retain their shape. See the [JSON format and examples](docs/widgets.md).
 
-A reprodução de áudio do site continua dependendo da compatibilidade de conteúdo protegido do WebView2. Não são extraídos tokens nem usados Client IDs, APIs privadas ou componentes DRM adicionais. Em Settings → About Spotify, o diagnóstico indica se a leitura SMTC encontrou uma faixa.
+### Controls for a second monitor
 
-O usuário confirmou o Spotify funcionando na 0.7.0 e a barra de progresso na 0.8.0. O ajuste do microfone nesta versão ainda precisa de validação na sessão real do Discord. O teste DOM usa o contrato da 0.3 sem campos de progresso e verifica capa/controles sem abrir a webview; ele não comprova que o Windows forneceu dados reais.
+- **Coffee / Keep awake:** prevents automatic sleep and idle display-off while enabled. Turning it off restores normal Windows power saving. It does not override manual sleep or closing a laptop lid.
+- **Game mode:** lets you use widget controls without activating Daylight's window. Turn it off to type or open sites. Exclusive fullscreen games may still minimize when focus changes.
+- **Full screen:** toggle the dashboard's fullscreen mode. Date and time remain visible in the top bar.
+- Mode changes show a solid notification near the bottom of the display for **three seconds**, with an optional dismiss button.
+- Closing the main window exits Daylight and its webviews.
 
-## Discord e tarefas
+## Install on Windows
 
-O Discord abre em uma webview filha com perfil de navegação persistente. O widget lê o canal conectado e os participantes renderizados, com avatar, indicação de fala, microfone silenciado e áudio desativado. Os botões ao lado do nome controlam o microfone e áudio da sua própria sessão web.
+The distributed build targets **Windows x64** and requires the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). You do not need Node.js or Rust to run the executable.
 
-A leitura depende da interface pública renderizada do site e pode exigir atualização quando o Discord mudar. Participantes virtualizados ou ícones sem informações semânticas podem não ser identificados. O painel não acompanha uma sessão separada do Discord instalado e não lê credenciais nem stores internos.
+1. Open [Releases](https://github.com/vinicius-caputo/daylight/releases) and choose a version.
+2. Download `Daylight-<version>-x64.exe`. This is the portable app, not an installer: move it to a folder where you want to keep it and launch it.
+3. If WebView2 Runtime is missing, install Microsoft's **Evergreen Runtime** from the link above.
+4. Move the window to the small monitor, maximize it and choose your layout.
 
-Tarefas continuam no mesmo SQLite: `%APPDATA%\com.daylight.minimonitor\daylight.sqlite3`. Hoje, Amanhã, edição e foco automático do título foram preservados. Na prévia de navegador, as tarefas usam localStorage.
-
-## Janela e modo jogo
-
-O app inicia maximizado no monitor 1024 × 600 quando identificado; a preferência de tela cheia é preservada. Data/hora ficam na distribuição anterior da barra, e o botão Modo jogo mostra somente a manete.
-
-O modo jogo é experimental: ele usa uma janela sem ativação e trata a ativação por mouse/toque. Deve ser desativado para editar tarefas ou abrir os sites. Jogos em tela cheia exclusiva podem continuar minimizando ao perder foco; o recurso precisa de validação no Windows.
-
-Webviews remotas não têm as permissões IPC do painel. Os comandos de dados/navegação verificam a origem e a webview local `main`. O Tauri está fixado em **2.12.6**, usando o recurso `unstable` para múltiplas webviews.
-
-## Executar e gerar Windows
-
-No Windows, instale Node.js 22+, Rust MSVC estável, Visual Studio Build Tools com Desktop development with C++ e WebView2 Runtime.
+A matching `.sha256` file is included with each automated portable release. To calculate the downloaded file's checksum in PowerShell:
 
 ```powershell
+Get-FileHash .\Daylight-0.16.4-x64.exe -Algorithm SHA256
+```
+
+Compare it with the `.sha256` file from the **same release**. Windows and WSL builds of the same version can have different hashes.
+
+## Getting started
+
+1. **Tasks:** tap **+** next to Today to add a task. Use a task's controls to complete or edit it.
+2. **Spotify:** play a track in Spotify on Windows. Daylight reads its Windows media session for metadata and playback controls. Tap the widget title to open Spotify Web inside Daylight if you want the full interface.
+3. **Discord:** open the widget and sign in to Discord Web inside Daylight. Join a voice channel there to populate the dashboard. This is a separate session from the installed Discord app.
+4. **Calendar:** open Calendar to create activities or import an `.ics`/`.zip` file. Choose Work/Personal and the import mode when prompted.
+5. **Personalize:** select a layout, hold a widget title to swap its contents, and use Settings to adjust artwork, progress and task icons.
+
+## Your data and integration limits
+
+Tasks, layouts, tag configuration and calendar data are stored locally in SQLite:
+
+```text
+%APPDATA%\com.daylight.minimonitor\daylight.sqlite3
+```
+
+Close Daylight before copying that file for a backup. Web logins use persistent WebView2 profiles. The browser preview uses localStorage instead of the Windows database.
+
+- Calendar imports are **local copies**. Editing them does not update Google/Outlook, and live Teams calendar synchronization is not implemented yet.
+- Spotify Web playback depends on the service's compatibility with WebView2 and protected media. The installed Spotify app's Windows media session is the alternative for the widget.
+- Discord information comes from the web interface rendered inside Daylight. Site changes, hidden/virtualized users or missing status labels can affect what the widget can detect. DMs in a separate desktop session are not monitored.
+- Earlier builds received Microsoft Defender alerts that remain unresolved. Build success and checksums do not establish that those alerts were false positives. Details are kept in the [investigation record](docs/defender-bearfoos-investigation.md).
+
+## Build and run from source
+
+The app uses **Tauri 2 + Rust** for the Windows host and **React + TypeScript + Vite** for the interface. It uses the system WebView2 runtime rather than bundling Electron.
+
+For Windows development, install Node.js **22.12+**, stable Rust with the **MSVC** toolchain, Visual Studio Build Tools with **Desktop development with C++**, and WebView2. Follow the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for the native setup.
+
+```powershell
+git clone https://github.com/vinicius-caputo/daylight.git
+cd daylight
 npm ci
 npm run desktop
 ```
 
-Prévia no navegador: `npm run dev`. Pelo WSL:
+For a browser-only UI preview:
 
 ```sh
-npm run build:windows
+npm run dev
 ```
 
-Para instalar os pré-requisitos no seu terminal WSL:
+Windows integrations require the desktop app. To create a Windows build:
+
+```powershell
+npm run desktop:build
+```
+
+The standalone executable is written to `src-tauri/target/release/mini-monitor.exe`; NSIS installers are placed under `src-tauri/target/release/bundle/nsis/`.
+
+For cross-compiling from Linux/WSL, use the repository helpers:
 
 ```sh
 bash scripts/setup-windows-build.sh
+npm run build:windows
 ```
 
-O script salva o executável independente antes de tentar gerar o instalador NSIS:
+The helper saves the portable executable under `artifacts/windows/` before attempting the installer. See the scripts for toolchain prerequisites.
+
+## Contribute a widget
+
+Widgets live in `src/widgets/<id>/` and are discovered at build time. A widget has a typed definition, a compact/expanded React view and access to scoped storage. Add a folder and open a pull request; users can then assign the widget through the layout editor after that contribution is built into the app.
+
+This is a repository contribution model, not runtime installation of arbitrary plugin binaries. The [widget guide](docs/widgets.md) covers the contract, JSON settings, calendar formats and responsive header rules. Read [AGENTS.md](AGENTS.md) before changing widget UI.
 
 ```text
-artifacts/windows/Daylight-0.16.3-x64.exe
+src/widgets/           Widget views, registry, host contract and layout editor
+src/calendar*.ts       Calendar import, recurrence, editing and view helpers
+src/dashboard.ts       Layout presets, saved dashboard and task tag aliases
+src-tauri/src/         Windows integrations, SQLite and webview management
+scripts/               Build helpers and screenshot generation
+tests/                 Task, calendar, media and UI checks
 ```
 
-O executável exige WebView2 Runtime. O instalador pode falhar por restrições de download sem invalidar a compilação do executável. Compilar com sucesso não representa uma verificação antimalware.
-
-## Verificação
+## Tests and screenshots
 
 ```sh
 npm run build
 npm test
+npm run test:widgets
+npm run test:dom
 npm run test:adapters
 npm run test:progress
 npm run test:volume
 npm run test:notifications
-npm run test:widgets
-npm run test:dom
-npm run test:storage
 ```
 
-O teste de recuperação de consultas pode ser executado sem as bibliotecas gráficas do Linux:
+Native tests: `cargo test --manifest-path src-tauri/Cargo.toml --lib`. The isolated storage/tag-image checks can also run through `npm run test:storage` where Bash and Rust are available.
 
-```sh
-rustc --test --edition=2021 src-tauri/src/poll_gate.rs -o /tmp/daylight-poll-gate-tests
-/tmp/daylight-poll-gate-tests
-```
-
-Para os testes visuais, em um ambiente que permita executar Chromium:
+For browser tests and the README gallery, use an environment that permits Chromium:
 
 ```sh
 npx playwright install chromium
 npm run test:ui
+npm run docs:screenshots
 ```
 
-No Windows:
+Screenshots use fictional demo data and make no connections to Spotify or Discord. UI/media tests use a simulated desktop bridge; they do not replace testing real accounts, Windows audio or power behavior.
 
-```powershell
-cargo test --manifest-path src-tauri/Cargo.toml --lib
-npm run desktop:build
-```
+## Releases
 
-Os testes DOM verificam o contrato de mídia 0.3, faixa/capa e controles sem player web, snapshots completos, ausência de Bluetooth, progressão isolada e ausência de ganho de áudio, tarefas, avatares e estados de áudio do Discord. A ponte Windows é simulada. Chromium/interop Windows estão bloqueados neste ambiente; contas reais, áudio e Defender não foram testados aqui.
+The [Windows workflow](.github/workflows/windows.yml) tests and builds pushes to `main`. A successful run publishes a version tag, portable executable and SHA-256 using the version in the manifests and notes in `docs/releases/`. Existing published releases are preserved. Screenshot generation also uploads a gallery artifact and updates this README on the default branch.
 
-## Histórico Git local
-
-O diretório `.git` deste ambiente é somente leitura. O histórico fica em `.git-local/`:
-
-```sh
-bash scripts/git-local.sh status
-bash scripts/git-local.sh log --oneline
-bash scripts/git-local.sh diff
-```
-
-Para registrar alterações:
-
-```sh
-bash scripts/git-local.sh add -- src README.md
-bash scripts/git-local.sh commit -m "Descreva a mudança"
-```
-
-Dependências, caches, executáveis e configurações privadas ficam fora do histórico. Os ícones de marca usam paths Simple Icons (CC0, via react-icons); as marcas pertencem aos respectivos proprietários.
-
-
-## Releases no GitHub
-
-O workflow Windows compila e testa cada push em main. Depois de todos os testes e do build, publica a versão de package.json como tag `v<versão>`, com executável portátil e SHA-256. Releases existentes permanecem intactas; para publicar outra atualização, incremente a versão nos manifests e adicione suas notas em `docs/releases/`. O executável compilado no runner Windows tem hash diferente da cópia WSL.
+Third-party vendored code retains its licenses in `vendor/`. Spotify and Discord names/icons belong to their respective owners. Daylight is an independent project.
