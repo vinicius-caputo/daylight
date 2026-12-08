@@ -685,6 +685,35 @@ async function embeddedFlow() {
     assert.ok(avatar);
     avatar.dispatchEvent(new w.Event("error"));
     await wait(() => !w.document.querySelector('img[alt="Avatar for Alice"]'));
+    assert.equal(w.document.querySelector(".voice-avatar").textContent, "AL");
+    listener(clone(state));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(
+      Boolean(w.document.querySelector('img[alt="Avatar for Alice"]')),
+      false,
+      "Unchanged snapshots preserve the failed-image fallback",
+    );
+    const replacementUrl =
+      "https://media.discordapp.net/avatars/alice/new-photo.webp?size=64";
+    state.discord.voice.members[0].avatar = replacementUrl;
+    listener(clone(state));
+    await wait(
+      () =>
+        w.document
+          .querySelector('img[alt="Avatar for Alice"]')
+          ?.getAttribute("src") === replacementUrl,
+    );
+    const replacement = w.document.querySelector('img[alt="Avatar for Alice"]');
+    avatar.dispatchEvent(new w.Event("error"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(
+      w.document.querySelector('img[alt="Avatar for Alice"]') === replacement,
+      true,
+      "An old URL's late error cannot break the replacement avatar",
+    );
+    replacement.dispatchEvent(new w.Event("error"));
+    await wait(() => !w.document.querySelector('img[alt="Avatar for Alice"]'));
+    assert.equal(w.document.querySelector(".voice-avatar").textContent, "AL");
     for (const [label, action] of [
       ["Pause Spotify", "toggle"],
       ["Next track", "next"],

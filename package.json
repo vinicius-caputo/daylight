@@ -1,6 +1,6 @@
 {
   "name": "mini-monitor",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "A personal touchscreen dashboard with official Spotify and Discord web apps",
   "private": true,
   "type": "module",
