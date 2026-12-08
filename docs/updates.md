@@ -79,3 +79,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 ```
 
 DOM tests simulate available/current/offline states, save-before-install, progress, dismissal protection, installation failure and portable fallback. Packaging tests validate manifest/asset relationships and reject unsigned or inconsistent builds. Real NSIS installation/relaunch and acceptance of a later signed release still need validation on Windows; frontend tests are not a signature-verification or installation test.
+
+## Installer startup preference
+
+The 0.17.2 installer adds an optional Start with Windows checkbox. Updates preserve the existing choice and skip the interactive page. See [Windows installer details](windows-installer.md) for implementation and verification.

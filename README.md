@@ -74,7 +74,8 @@ The distributed build targets **Windows x64** and requires the [Microsoft Edge W
 1. Open [Releases](https://github.com/vinicius-caputo/daylight/releases) and choose a version.
 2. From version 0.17.0, download and run **`Daylight-<version>-x64-setup.exe`** to install Daylight and enable in-app updates. The separate `Daylight-<version>-x64.exe` is a portable copy; it offers the installer download when a newer version is detected.
 3. If WebView2 Runtime is missing, install Microsoft's **Evergreen Runtime** from the link above.
-4. Move the window to the small monitor, maximize it and choose your layout.
+4. The setup offers **Start Daylight with Windows**, unchecked for a new installation. Enable it to open the dashboard when you sign in. Automatic updates preserve this choice; uninstalling removes it.
+5. Move the window to the small monitor, maximize it and choose your layout.
 
 A matching `.sha256` file is included with each automated portable release. To calculate the downloaded file's checksum in PowerShell:
 

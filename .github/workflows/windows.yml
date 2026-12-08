@@ -52,6 +52,13 @@ jobs:
       - name: Build PR without release signing credentials
         if: github.event_name == 'pull_request'
         run: npm run desktop:build -- --no-bundle
+      - name: Verify installer startup behavior
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $setups = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter *.exe)
+          if ($setups.Count -ne 1) { throw 'Expected one NSIS installer.' }
+          ./scripts/test-windows-installer.ps1 -Installer $setups[0].FullName
       - name: Prepare signed release assets and update manifest
         if: github.event_name != 'pull_request'
         id: package

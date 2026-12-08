@@ -19,13 +19,13 @@ XWIN_CACHE_DIR="$project_root/.build-cache/xwin" cargo xwin check --manifest-pat
 version="$(node -p 'JSON.parse(require("fs").readFileSync("package.json", "utf8")).version')"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 git add -- .gitignore .github/workflows/windows.yml README.md package.json package-lock.json \
-  src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json src-tauri/src/lib.rs src-tauri/src/updates.rs \
+  src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json src-tauri/windows src-tauri/src/lib.rs src-tauri/src/updates.rs \
   src/App.tsx src/Dialog.tsx src/UpdateNotice.tsx src/styles.css tests/dom.cjs tests/release.test.mjs \
-  scripts/prepare-release.mjs scripts/setup-updater.sh scripts/publish-updater.sh scripts/capture-screenshots.mjs \
-  docs/updates.md docs/widgets.md "docs/releases/v$version.md"
+  scripts/prepare-release.mjs scripts/setup-updater.sh scripts/publish-updater.sh scripts/capture-screenshots.mjs scripts/test-windows-installer.ps1 \
+  docs/updates.md docs/windows-installer.md docs/widgets.md "docs/releases/v$version.md"
 git diff --cached --check
 if ! git diff --cached --quiet; then
-  git commit -m "Add signed in-app updates and show application version in Settings"
+  git commit -m "Release Daylight $version"
 fi
 if git rev-parse --verify "refs/tags/v$version" >/dev/null 2>&1; then
   if [[ "$(git rev-list -n 1 "v$version")" != "$(git rev-parse HEAD)" ]]; then
