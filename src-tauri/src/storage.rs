@@ -19,12 +19,13 @@ pub struct Settings {
     pub discord_client_id: String,
     pub fullscreen: bool,
     pub ambient_artwork: bool,
+    pub background_blur: u8,
     pub progress_enabled: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { spotify_client_id: String::new(), discord_client_id: String::new(), fullscreen: false, ambient_artwork: true, progress_enabled: true }
+        Self { spotify_client_id: String::new(), discord_client_id: String::new(), fullscreen: false, ambient_artwork: true, background_blur: 24, progress_enabled: true }
     }
 }
 
@@ -114,6 +115,7 @@ impl Database {
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<(), String> {
+        if settings.background_blur > 60 { return Err("Background blur must be between 0 and 60.".into()); }
         if (!settings.spotify_client_id.is_empty() && (settings.spotify_client_id.len() != 32 || !settings.spotify_client_id.bytes().all(|c| c.is_ascii_hexdigit())))
             || (!settings.discord_client_id.is_empty() && (!(17..=22).contains(&settings.discord_client_id.len()) || !settings.discord_client_id.bytes().all(|c| c.is_ascii_digit()))) {
             return Err("Check your application Client ID.".into());
@@ -150,6 +152,26 @@ mod tests {
     fn sample_dashboard() -> serde_json::Value {
         serde_json::json!({"version":1,"layout":{"preset":"classic","assignments":{}},
             "tags":{"version":1,"icons":[]},"calendars":[],"activities":[],"widgetData":{}})
+    }
+
+    #[test]
+    fn blur_preference_migrates_and_round_trips() {
+        let legacy: Settings = serde_json::from_str(r#"{"fullscreen":true,"ambientArtwork":false,"progressEnabled":false}"#).unwrap();
+        assert_eq!(legacy.background_blur, 24);
+        assert!(legacy.fullscreen);
+        assert!(!legacy.ambient_artwork);
+        assert!(!legacy.progress_enabled);
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let mut settings = legacy;
+        settings.background_blur = 0;
+        db.save_settings(&settings).unwrap();
+        assert_eq!(db.settings().unwrap().background_blur, 0);
+        settings.background_blur = 60;
+        db.save_settings(&settings).unwrap();
+        assert_eq!(db.settings().unwrap().background_blur, 60);
+        settings.background_blur = 61;
+        assert!(db.save_settings(&settings).is_err());
+        assert_eq!(db.settings().unwrap().background_blur, 60);
     }
 
     #[test]

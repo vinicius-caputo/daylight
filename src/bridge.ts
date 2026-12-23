@@ -62,6 +62,7 @@ export const isDesktop = Boolean(window.daylight);
 export const defaultSettings: Settings = {
   fullscreen: false,
   ambientArtwork: true,
+  backgroundBlur: 24,
   progressEnabled: true,
 };
 const TASKS_KEY = "daylight.tasks.v1",
@@ -101,6 +102,12 @@ export async function loadSettings(): Promise<Settings> {
       typeof value?.ambientArtwork === "boolean"
         ? value.ambientArtwork
         : defaultSettings.ambientArtwork,
+    backgroundBlur:
+      Number.isInteger(value?.backgroundBlur) &&
+      value!.backgroundBlur! >= 0 &&
+      value!.backgroundBlur! <= 60
+        ? value!.backgroundBlur!
+        : defaultSettings.backgroundBlur,
     progressEnabled:
       typeof value?.progressEnabled === "boolean"
         ? value.progressEnabled

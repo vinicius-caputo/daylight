@@ -1818,3 +1818,32 @@ main {
   margin-top: 12px;
   accent-color: #b9cff7;
 }
+
+.background-blur-control {
+  padding: 18px 0;
+  border-bottom: 1px solid #ffffff14;
+}
+.background-blur-control label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+  font-weight: 600;
+}
+.background-blur-control output {
+  color: #b8cae5;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.background-blur-control input {
+  width: 100%;
+  min-height: 44px;
+  accent-color: #b6cffa;
+  cursor: pointer;
+}
+.blur-range-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}

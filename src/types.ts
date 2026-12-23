@@ -8,6 +8,7 @@ export interface Task {
 export interface Settings {
   fullscreen: boolean;
   ambientArtwork: boolean;
+  backgroundBlur: number;
   progressEnabled: boolean;
 }
 export type Service = "spotify" | "discord";

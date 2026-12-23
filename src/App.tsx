@@ -163,6 +163,31 @@ export default function App() {
     settingsQueue = useRef<Promise<void>>(Promise.resolve());
   const [settings, setSettings] = useState<Settings>(defaultSettings),
     [settingsOpen, setSettingsOpen] = useState(false);
+  const [blurDraft, setBlurDraft] = useState<number | null>(null);
+  const blurPending = useRef<number | null>(null),
+    blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function previewBlur(value: number) {
+    setBlurDraft(value);
+    blurPending.current = value;
+    clearTimeout(blurTimer.current);
+    blurTimer.current = setTimeout(() => {
+      void flushBlur().catch((error) => setNotice(errorText(error)));
+    }, 250);
+  }
+  async function flushBlur() {
+    clearTimeout(blurTimer.current);
+    const value = blurPending.current;
+    if (value === null) return;
+    blurPending.current = null;
+    try {
+      await changeSetting({ backgroundBlur: value });
+      setBlurDraft((current) => (current === value ? null : current));
+    } catch (error) {
+      if (blurPending.current === null) blurPending.current = value;
+      throw error;
+    }
+  }
+  useEffect(() => () => clearTimeout(blurTimer.current), []);
   const [editor, setEditor] = useState<{
     task: Task | null;
     due: string;
@@ -454,6 +479,9 @@ export default function App() {
                   ? "daylight-background"
                   : "album-background"
               }
+              style={{
+                filter: `blur(${blurDraft ?? settings.backgroundBlur}px) saturate(1.15)`,
+              }}
               src={background}
               onError={() => {
                 if (background !== "/daylight.png") setArtworkError(true);
@@ -733,6 +761,7 @@ export default function App() {
             view !== "dashboard"
           }
           beforeInstall={async () => {
+            await flushBlur();
             await queue.current;
             await settingsQueue.current;
             await storeTasks(taskRef.current);
@@ -780,7 +809,14 @@ export default function App() {
           />
         )}
         {settingsOpen && (
-          <Dialog title="Settings" close={() => setSettingsOpen(false)}>
+          <Dialog
+            title="Settings"
+            close={() => {
+              void flushBlur()
+                .then(() => setSettingsOpen(false))
+                .catch((error) => setNotice(errorText(error)));
+            }}
+          >
             <div className="setting-row">
               <div>
                 <strong>Widgets & layouts</strong>
@@ -845,6 +881,36 @@ export default function App() {
               >
                 <span />
               </button>
+            </div>
+            <div className="background-blur-control">
+              <label htmlFor="background-blur">
+                Background blur{" "}
+                <output>{blurDraft ?? settings.backgroundBlur}px</output>
+              </label>
+              <input
+                id="background-blur"
+                type="range"
+                min="0"
+                max="60"
+                step="1"
+                disabled={!settings.ambientArtwork}
+                value={blurDraft ?? settings.backgroundBlur}
+                onChange={(event) => previewBlur(Number(event.target.value))}
+                onPointerUp={() => {
+                  void flushBlur().catch((error) =>
+                    setNotice(errorText(error)),
+                  );
+                }}
+                onBlur={() => {
+                  void flushBlur().catch((error) =>
+                    setNotice(errorText(error)),
+                  );
+                }}
+              />
+              <div className="blur-range-labels">
+                <span>Sharp</span>
+                <span>Soft</span>
+              </div>
             </div>
             <div className="setting-row">
               <div>

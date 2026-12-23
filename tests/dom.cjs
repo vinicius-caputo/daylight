@@ -1065,7 +1065,7 @@ async function removedGainSettings() {
     );
     assert.deepEqual(
       JSON.parse(w.localStorage.getItem("daylight.settings.v1")),
-      { fullscreen: false, ambientArtwork: false, progressEnabled: true },
+      { fullscreen: false, ambientArtwork: false, progressEnabled: true, backgroundBlur: 24 },
     );
     assert.deepEqual(ui.errors, []);
   } finally {
@@ -1074,6 +1074,28 @@ async function removedGainSettings() {
   console.log(
     "PASS: legacy gain settings are ignored and removed on save without resetting progress/artwork preferences.",
   );
+}
+async function backgroundBlurPreference() {
+  const ui = app();
+  try {
+    const { w, wait, button, input } = ui;
+    await wait(() => button("New task") && !button("New task").disabled);
+    button("Settings").click();
+    const slider = await wait(() => w.document.querySelector("#background-blur"));
+    assert.equal(slider.value, "24");
+    input(slider, "8");
+    await wait(() => w.document.querySelector('[data-testid="daylight-background"]').style.filter.includes("blur(8px)"));
+    await wait(() => JSON.parse(w.localStorage.getItem("daylight.settings.v1") || "null")?.backgroundBlur === 8);
+    input(slider, "0");
+    button("Close").click();
+    await wait(() => JSON.parse(w.localStorage.getItem("daylight.settings.v1")).backgroundBlur === 0);
+    button("Settings").click();
+    await wait(() => w.document.querySelector("#background-blur")?.value === "0");
+    button("Album artwork background").click();
+    await wait(() => w.document.querySelector("#background-blur").disabled);
+    assert.deepEqual(ui.errors, []);
+  } finally { ui.close(); }
+  console.log("PASS: background blur previews, saves on close, retains zero and disables with artwork.");
 }
 async function widgetAudioControls() {
   let listener,
@@ -2095,6 +2117,7 @@ async function appUpdates() {
   await isolatedProgressFlow();
   await widgetAudioControls();
   await removedGainSettings();
+  await backgroundBlurPreference();
   await largeCalendarAndFocusLayouts();
   await calendarFollowsTime();
   await holdToChangeWidget();

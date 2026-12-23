@@ -55,8 +55,11 @@ async fn dashboard_command(app: tauri::AppHandle, webview: tauri::Webview, state
         },
         "load_tasks" => serde_json::to_value(state.db.tasks()?).map_err(|e| e.to_string()),
         "save_tasks" => { let tasks: Vec<Task> = serde_json::from_value(args["tasks"].clone()).map_err(|_| "Invalid tasks.")?; state.db.save_tasks(tasks)?; Ok(Value::Null) },
-        "load_settings" => { let saved = state.db.settings()?; Ok(json!({"fullscreen":saved.fullscreen,"ambientArtwork":saved.ambient_artwork,"progressEnabled":saved.progress_enabled})) },
+        "load_settings" => { let saved = state.db.settings()?; Ok(json!({"fullscreen":saved.fullscreen,"ambientArtwork":saved.ambient_artwork,"backgroundBlur":saved.background_blur,"progressEnabled":saved.progress_enabled})) },
         "save_settings" => { let mut saved = state.db.settings()?; saved.fullscreen = args["settings"]["fullscreen"].as_bool().ok_or("Invalid settings.")?; saved.ambient_artwork = args["settings"]["ambientArtwork"].as_bool().ok_or("Invalid settings.")?; saved.progress_enabled = args["settings"]["progressEnabled"].as_bool().unwrap_or(true);
+            if let Some(value) = args["settings"].get("backgroundBlur") {
+                saved.background_blur = value.as_u64().filter(|v| *v <= 60).ok_or("Background blur must be between 0 and 60.")? as u8;
+            }
             state.db.save_settings(&saved)?;
             state.progress.set_enabled(saved.progress_enabled);
             Ok(Value::Null) },
