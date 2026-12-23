@@ -884,11 +884,10 @@ export default function App() {
               </button>
             </div>
             <TagSettings />
-            <details className="tag-settings artwork-settings">
-              <summary>Album artwork background</summary>
+            <div className="artwork-card">
               <div className="setting-row">
                 <div>
-                  <strong>Use album artwork</strong>
+                  <strong>Album artwork background</strong>
                   <p>Use the current album cover as your background.</p>
                 </div>
                 <button
@@ -907,37 +906,42 @@ export default function App() {
                   <span />
                 </button>
               </div>
-              <div className="background-blur-control">
-                <label htmlFor="background-blur">
-                  Background blur{" "}
-                  <output>{blurDraft ?? settings.backgroundBlur}px</output>
-                </label>
-                <input
-                  id="background-blur"
-                  type="range"
-                  min="0"
-                  max="60"
-                  step="1"
-                  disabled={!settings.ambientArtwork}
-                  value={blurDraft ?? settings.backgroundBlur}
-                  onChange={(event) => previewBlur(Number(event.target.value))}
-                  onPointerUp={() => {
-                    void flushBlur().catch((error) =>
-                      setNotice(errorText(error)),
-                    );
-                  }}
-                  onBlur={() => {
-                    void flushBlur().catch((error) =>
-                      setNotice(errorText(error)),
-                    );
-                  }}
-                />
-                <div className="blur-range-labels">
-                  <span>Sharp</span>
-                  <span>Soft</span>
+              <details className="artwork-settings">
+                <summary>Background blur</summary>
+                <div className="background-blur-control">
+                  <label htmlFor="background-blur">
+                    Background blur{" "}
+                    <output>{blurDraft ?? settings.backgroundBlur}px</output>
+                  </label>
+                  <input
+                    id="background-blur"
+                    type="range"
+                    min="0"
+                    max="60"
+                    step="1"
+                    disabled={!settings.ambientArtwork}
+                    value={blurDraft ?? settings.backgroundBlur}
+                    onChange={(event) =>
+                      previewBlur(Number(event.target.value))
+                    }
+                    onPointerUp={() => {
+                      void flushBlur().catch((error) =>
+                        setNotice(errorText(error)),
+                      );
+                    }}
+                    onBlur={() => {
+                      void flushBlur().catch((error) =>
+                        setNotice(errorText(error)),
+                      );
+                    }}
+                  />
+                  <div className="blur-range-labels">
+                    <span>Sharp</span>
+                    <span>Soft</span>
+                  </div>
                 </div>
-              </div>
-            </details>
+              </details>
+            </div>
             <div className="setting-row">
               <div>
                 <strong>Track progress</strong>

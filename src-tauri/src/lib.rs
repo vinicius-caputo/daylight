@@ -11,6 +11,7 @@ mod tag_images;
 mod keep_awake;
 mod updates;
 mod bluetooth;
+#[cfg(windows)] mod bluetooth_audio;
 use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{Manager, State};
@@ -24,14 +25,14 @@ async fn dashboard_command(app: tauri::AppHandle, webview: tauri::Webview, state
         || (cfg!(debug_assertions) && source.scheme() == "http" && source.host_str() == Some("127.0.0.1") && source.port() == Some(1420));
     if webview.label() != "main" || !local { return Err("Unauthorized origin.".into()); }
     let service = || args["service"].as_str().ok_or_else(|| "No service specified.".to_owned());
-    if state.browser.game_mode.load(std::sync::atomic::Ordering::Acquire) && ["bluetooth_start", "bluetooth_pair", "bluetooth_set_enabled", "bluetooth_unpair", "open_service", "reload_service", "clear_service_session", "open_external", "focus_editor", "discord_audio_settings", "spotify_devices"].contains(&command.as_str()) {
+    if state.browser.game_mode.load(std::sync::atomic::Ordering::Acquire) && ["bluetooth_set_connection", "bluetooth_start", "bluetooth_pair", "bluetooth_set_enabled", "bluetooth_unpair", "open_service", "reload_service", "clear_service_session", "open_external", "focus_editor", "discord_audio_settings", "spotify_devices"].contains(&command.as_str()) {
         return Err("Turn off game mode to type or open apps.".into());
     }
     if state.updates.installing() && !["update_progress"].contains(&command.as_str()) {
         return Err("Please wait for the update to finish.".into());
     }
     match command.as_str() {
-        "bluetooth_start" | "bluetooth_snapshot" | "bluetooth_stop" | "bluetooth_pair" | "bluetooth_set_enabled" | "bluetooth_unpair" => bluetooth::command(&app, &command, &args).await,
+        "bluetooth_start" | "bluetooth_snapshot" | "bluetooth_stop" | "bluetooth_pair" | "bluetooth_set_enabled" | "bluetooth_unpair" | "bluetooth_set_connection" => bluetooth::command(&app, &command, &args).await,
         "check_update" => serde_json::to_value(updates::check(&app, &state.updates).await?).map_err(|e| e.to_string()),
         "update_progress" => serde_json::to_value(state.updates.progress()).map_err(|e| e.to_string()),
         "install_update" => {

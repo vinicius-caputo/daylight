@@ -1093,6 +1093,7 @@ async function bluetoothPanelFlow() {
         paired: false,
         connected: false,
         canPair: true,
+        canConnect: false,
       },
       {
         id: "keyboard",
@@ -1100,6 +1101,7 @@ async function bluetoothPanelFlow() {
         paired: true,
         connected: true,
         canPair: false,
+        canConnect: false,
       },
       {
         id: "speaker",
@@ -1107,11 +1109,16 @@ async function bluetoothPanelFlow() {
         paired: true,
         connected: false,
         canPair: false,
+        canConnect: true,
       },
     ],
   };
   let failScan = false,
-    pendingPair;
+    failConnection = false,
+    finishConnection,
+    finishPair,
+    deferSnapshot = false,
+    releaseSnapshot;
   const desktop = {
     onServices() {
       return () => {};
@@ -1120,28 +1127,44 @@ async function bluetoothPanelFlow() {
       if (command.startsWith("bluetooth_")) {
         calls.push({ command, args });
         if (command === "bluetooth_stop") return null;
-        assert.notEqual(command, "bluetooth_windows_settings");
-        if (command === "bluetooth_unpair") {
-          assert.equal(args.confirmed, true);
-          if (args.id === "keyboard")
-            throw Error("Device removal denied by Windows.");
-          state = {
-            ...state,
-            devices: state.devices.filter((d) => d.id !== args.id),
-          };
+        if (command === "bluetooth_snapshot" && deferSnapshot) {
+          const previous = JSON.parse(JSON.stringify(state));
+          await new Promise((resolve) => {
+            releaseSnapshot = resolve;
+          });
+          return previous;
         }
+        assert.notEqual(command, "bluetooth_windows_settings");
+        assert.notEqual(
+          command,
+          "bluetooth_unpair",
+          "Disconnect must never remove pairing",
+        );
         if (command === "bluetooth_start" && failScan)
           throw Error("Windows denied Bluetooth access.");
         if (command === "bluetooth_set_enabled")
           state = { ...state, enabled: args.enabled };
+        if (command === "bluetooth_set_connection") {
+          await new Promise((resolve) => {
+            finishConnection = resolve;
+          });
+          if (failConnection)
+            throw Error("Windows did not confirm disconnection.");
+          state = {
+            ...state,
+            devices: state.devices.map((d) =>
+              d.id === args.id ? { ...d, connected: args.enabled } : d,
+            ),
+          };
+        }
         if (command === "bluetooth_pair") {
           await new Promise((resolve) => {
-            pendingPair = resolve;
+            finishPair = resolve;
           });
           state = {
             ...state,
             devices: state.devices.map((d) =>
-              d.id === args.id ? { ...d, paired: true } : d,
+              d.id === args.id ? { ...d, paired: true, canConnect: true } : d,
             ),
           };
         }
@@ -1170,73 +1193,99 @@ async function bluetoothPanelFlow() {
   try {
     const { w, wait, button } = ui;
     await wait(() => button("New task") && !button("New task").disabled);
-    assert.equal(calls.length, 0, "Bluetooth must stay idle before opening");
+    assert.equal(calls.length, 0);
     button("Bluetooth").click();
     await wait(() => button("Pair Headphones"));
     assert.equal(
       calls.filter((c) => c.command === "bluetooth_start").length,
       1,
     );
-    assert.ok(button("Configure Speaker"));
-    assert.ok(button("Configure Keyboard"));
-    button("Configure Speaker").click();
-    await wait(() =>
+    assert.equal(button("Configure Speaker"), undefined);
+    assert.equal(
       w.document.querySelector('[aria-label="Device settings"]'),
+      null,
     );
-    assert.equal(button("Windows Bluetooth settings"), undefined);
-    button("Remove device").click();
-    await wait(() => button("Cancel removal"));
-    button("Cancel removal").click();
+    assert.ok(button("Connection for Keyboard").disabled);
     assert.equal(
-      calls.filter((c) => c.command === "bluetooth_unpair").length,
-      0,
+      button("Connection for Keyboard").getAttribute("aria-checked"),
+      "true",
     );
-    await wait(() => button("Remove device"));
-    button("Remove device").click();
-    await wait(() => button("Confirm removal"));
-    button("Confirm removal").click();
-    await wait(() => !button("Configure Speaker"));
+    const speaker = () => button("Connection for Speaker");
+    assert.equal(speaker().getAttribute("aria-checked"), "false");
+    speaker().click();
+    await wait(() => finishConnection);
+    await wait(() => speaker().getAttribute("aria-busy") === "true");
+    assert.ok(speaker().disabled);
     assert.equal(
-      calls.filter((c) => c.command === "bluetooth_unpair").length,
+      speaker().getAttribute("aria-checked"),
+      "false",
+      "Wait for actual Windows confirmation",
+    );
+    speaker().click();
+    assert.equal(
+      calls.filter((c) => c.command === "bluetooth_set_connection").length,
       1,
     );
-    button("Configure Keyboard").click();
-    await wait(() => button("Remove device"));
-    button("Remove device").click();
-    await wait(() => button("Confirm removal"));
-    button("Confirm removal").click();
+    finishConnection();
+    await wait(
+      () =>
+        speaker().getAttribute("aria-checked") === "true" &&
+        !speaker().disabled,
+    );
+    finishConnection = null;
+    failConnection = true;
+    speaker().click();
+    await wait(() => finishConnection);
+    assert.equal(speaker().getAttribute("aria-checked"), "true");
+    finishConnection();
     await wait(() =>
       w.document
         .querySelector('.bluetooth-dialog [role="alert"]')
-        ?.textContent.includes("removal denied"),
+        ?.textContent.includes("did not confirm"),
     );
-    assert.ok(
-      button("Configure Keyboard"),
-      "Failed removal preserves the device",
+    assert.equal(
+      speaker().getAttribute("aria-checked"),
+      "true",
+      "Failure preserves observed connection state",
     );
-    button("Back to devices").click();
-    await wait(() => !button("Pair Headphones").disabled);
+    assert.ok(state.devices.find((d) => d.id === "speaker").paired);
+    failConnection = false;
+    deferSnapshot = true;
+    await wait(() => releaseSnapshot);
+    finishConnection = null;
+    await wait(() => !speaker().disabled);
+    speaker().click();
+    await wait(() => finishConnection);
+    finishConnection();
+    await wait(
+      () =>
+        speaker().getAttribute("aria-checked") === "false" &&
+        !speaker().disabled,
+    );
+    releaseSnapshot();
+    deferSnapshot = false;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(
+      speaker().getAttribute("aria-checked"),
+      "false",
+      "A stale poll must not undo the confirmed disconnection",
+    );
     button("Pair Headphones").click();
-    await wait(() => pendingPair);
+    await wait(() => finishPair);
     assert.ok(button("Scan for Bluetooth devices").disabled);
-    button("Pair Headphones").click();
-    assert.equal(calls.filter((c) => c.command === "bluetooth_pair").length, 1);
-    pendingPair();
-    await wait(() => button("Configure Headphones"));
-    assert.ok(
-      w.document
-        .querySelector(".bluetooth-devices")
-        .textContent.includes("Paired · not connected"),
+    finishPair();
+    await wait(() => button("Connection for Headphones"));
+    assert.equal(
+      button("Connection for Headphones").getAttribute("aria-checked"),
+      "false",
     );
     button("Bluetooth power").click();
     await wait(
       () => button("Bluetooth power").getAttribute("aria-checked") === "false",
     );
-    assert.equal(button("Pair Headphones"), undefined);
+    assert.equal(speaker(), undefined);
     button("Bluetooth power").click();
-    await wait(
-      () => button("Bluetooth power").getAttribute("aria-checked") === "true",
-    );
+    await wait(() => speaker() && !speaker().disabled);
     failScan = true;
     button("Scan for Bluetooth devices").click();
     await wait(() =>
@@ -1256,25 +1305,20 @@ async function bluetoothPanelFlow() {
     );
     const count = calls.length;
     await new Promise((resolve) => setTimeout(resolve, 1600));
-    assert.equal(calls.length, count, "Closing stops Bluetooth polling");
+    assert.equal(calls.length, count);
     failScan = false;
     button("Bluetooth").click();
-    await wait(() => button("Configure Headphones"));
-    const last = calls.filter((c) => c.command === "bluetooth_start").at(-1)
-      .args.session;
-    assert.notEqual(firstSession, last);
-    button("Close").click();
-    // Closing a pending pairing cancels its session; late results cannot reopen
-    // the panel or overwrite a newer panel's device state.
-    state.devices[0].paired = false;
-    pendingPair = null;
-    button("Bluetooth").click();
-    await wait(() => button("Pair Headphones"));
-    button("Pair Headphones").click();
-    await wait(() => pendingPair);
+    await wait(() => speaker());
+    assert.notEqual(
+      calls.filter((c) => c.command === "bluetooth_start").at(-1).args.session,
+      firstSession,
+    );
+    finishConnection = null;
+    speaker().click();
+    await wait(() => finishConnection);
     button("Close").click();
     await wait(() => !w.document.querySelector(".bluetooth-dialog"));
-    pendingPair();
+    finishConnection();
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(w.document.querySelector(".bluetooth-dialog"), null);
     state = { ...state, available: false, devices: [] };
@@ -1294,11 +1338,13 @@ async function bluetoothPanelFlow() {
     assert.ok(button("Bluetooth").disabled);
     assert.deepEqual(ui.errors, []);
   } finally {
-    pendingPair?.();
+    finishPair?.();
+    finishConnection?.();
+    releaseSnapshot?.();
     ui.close();
   }
   console.log(
-    "PASS: Bluetooth stays idle, configures devices inside the app, confirms removals, preserves failed removals, pairs once, handles permission errors and stops on close.",
+    "PASS: Bluetooth connection switches wait for confirmation, preserve state on failure, never unpair, disable unsupported devices, stop on close and avoid duplicate requests.",
   );
 }
 async function backgroundBlurPreference() {
@@ -1311,7 +1357,20 @@ async function backgroundBlurPreference() {
       w.document.querySelector(".artwork-settings"),
     );
     assert.equal(card.open, false);
-    assert.ok(card.contains(button("Album artwork background")));
+    const artworkCard = w.document.querySelector(".artwork-card");
+    const artworkSwitch = button("Album artwork background");
+    assert.ok(artworkCard.contains(artworkSwitch));
+    assert.equal(
+      card.contains(artworkSwitch),
+      false,
+      "Artwork switch stays outside the blur dropdown",
+    );
+    assert.equal(card.querySelector("summary").textContent, "Background blur");
+    artworkSwitch.click();
+    await wait(() => w.document.querySelector("#background-blur").disabled);
+    assert.equal(card.open, false);
+    artworkSwitch.click();
+    await wait(() => !w.document.querySelector("#background-blur").disabled);
     card.querySelector("summary").click();
     await wait(() => card.open);
     const slider = await wait(() =>

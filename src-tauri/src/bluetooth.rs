@@ -16,6 +16,7 @@ mod platform {
         Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED},
     };
     use windows_collections::IIterable;
+    use crate::bluetooth_audio as audio;
 
     thread_local! { static INITIALIZED: Cell<bool> = const { Cell::new(false) }; }
     fn initialize() -> Result<(), String> {
@@ -47,7 +48,7 @@ mod platform {
         else { Err("Bluetooth panel is closed. Open it again to continue.".into()) }
     }
     fn properties() -> IIterable<HSTRING> {
-        vec!["System.Devices.Aep.IsConnected", "System.Devices.Aep.IsPaired", "System.Devices.Aep.CanPair"]
+        vec!["System.Devices.Aep.IsConnected", "System.Devices.Aep.IsPaired", "System.Devices.Aep.CanPair", "System.Devices.Aep.DeviceAddress", "System.Devices.Aep.ContainerId", "System.Devices.ContainerId"]
             .into_iter().map(HSTRING::from).collect::<Vec<_>>().into()
     }
     fn connected(info: &DeviceInformation) -> bool {
@@ -56,19 +57,25 @@ mod platform {
     }
     fn snapshot(state: &State, session: &str) -> Result<Value, String> {
         initialize()?;
-        let data = state.0.lock().map_err(|_| "Bluetooth is unavailable.")?;
-        active(&data, session)?;
-        let enabled = data.radios.iter().any(|r| r.State().ok() == Some(RadioState::On));
-        let mut devices: Vec<_> = if enabled { data.devices.iter().filter_map(|(id, info)| {
-            let name = info.Name().ok()?.to_string();
-            if name.trim().is_empty() { return None; }
+        let (enabled,available,scanning,found) = {
+            let data = state.0.lock().map_err(|_| "Bluetooth is unavailable.")?;
+            active(&data, session)?;
+            (data.radios.iter().any(|r|r.State().ok()==Some(RadioState::On)),!data.radios.is_empty(),data.scanning,
+                data.devices.iter().map(|(id,info)|(id.clone(),info.clone())).collect::<Vec<_>>())
+        };
+        let audio = if enabled {audio::inventory().ok()} else {None};
+        let mut devices: Vec<_> = if enabled { found.iter().filter_map(|(id,info)| {
+            let name=info.Name().ok()?.to_string(); if name.trim().is_empty() {return None;}
+            let endpoints=audio.as_ref().and_then(|a|audio::container(info,a).map(|container|a.endpoints.iter().filter(|e|e.container==container).collect::<Vec<_>>()));
+            let can_connect=endpoints.as_ref().is_some_and(|e|!e.is_empty());
+            let is_connected=if can_connect {endpoints.as_ref().is_some_and(|e|e.iter().any(|e|e.connected))} else {connected(info)};
             Some(json!({"id":id,"name":name,"paired":info.Pairing().and_then(|p|p.IsPaired()).unwrap_or(false),
-                "canPair":info.Pairing().and_then(|p|p.CanPair()).unwrap_or(false),"connected":connected(info)}))
-        }).collect() } else { Vec::new() };
+                "canPair":info.Pairing().and_then(|p|p.CanPair()).unwrap_or(false),"connected":is_connected,"canConnect":can_connect}))
+        }).collect() } else {Vec::new()};
         devices.sort_by(|a,b| b["connected"].as_bool().cmp(&a["connected"].as_bool())
             .then(b["paired"].as_bool().cmp(&a["paired"].as_bool()))
             .then(a["name"].as_str().cmp(&b["name"].as_str())));
-        Ok(json!({"available":!data.radios.is_empty(),"enabled":enabled,"scanning":data.scanning,"devices":devices}))
+        Ok(json!({"available":available,"enabled":enabled,"scanning":scanning,"devices":devices}))
     }
     fn stop(state: &State, session: &str) {
         let _ = initialize();
@@ -221,6 +228,7 @@ mod platform {
         if ![DevicePairingResultStatus::Paired,DevicePairingResultStatus::AlreadyPaired].contains(&status) {
             return Err(format!("Windows could not pair this device (status {}). Keep the device nearby and check its pairing mode.",status.0));
         }
+        audio::invalidate();
         // Refresh pairing metadata without fabricating a connected state.
         tokio::task::spawn_blocking(move || {
             initialize()?;
@@ -234,6 +242,40 @@ mod platform {
             }
             snapshot(&state,&session)
         }).await.map_err(|_| "Could not refresh Bluetooth devices.".to_owned())?
+    }
+    async fn set_connection(state:State,session:String,id:String,enabled:bool)->Result<Value,String> {
+        tokio::task::spawn_blocking(move || {
+            initialize()?;
+            let cancelled=Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let info={
+                let mut data=state.0.lock().map_err(|_|"Bluetooth is unavailable.")?;
+                active(&data,&session)?;
+                if data.pairing.is_some() {return Err("Another Bluetooth operation is in progress.".into());}
+                if !data.radios.iter().any(|r|r.State().ok()==Some(RadioState::On)) {return Err("Turn on Bluetooth first.".into());}
+                let info=data.devices.get(&id).cloned().ok_or("Device not found. Scan again.")?;
+                if !info.Pairing().and_then(|p|p.IsPaired()).unwrap_or(false) {return Err("Pair this device first.".into());}
+                let cancel=cancelled.clone();
+                data.pairing=Some(Box::new(move ||cancel.store(true,std::sync::atomic::Ordering::Release)));
+                info
+            };
+            let result=(|| {
+                let audio=audio::inventory().map_err(|_|"Could not read Bluetooth audio endpoints.")?;
+                let container=audio::container(&info,&audio).ok_or("No supported Bluetooth audio connection was found for this device.")?;
+                if cancelled.load(std::sync::atomic::Ordering::Acquire) {return Err("Bluetooth operation was cancelled.".into());}
+                if audio::connection_state(container).ok().flatten()==Some(enabled) {return snapshot(&state,&session);}
+                audio::set(&audio,container,enabled,&cancelled)?;
+                // The KS request is asynchronous: success only means requested.
+                // Keep the switch pending until the audio endpoints confirm it.
+                for _ in 0..40 {
+                    if cancelled.load(std::sync::atomic::Ordering::Acquire) {return Err("Bluetooth operation was cancelled.".into());}
+                    if audio::connection_state(container).ok().flatten()==Some(enabled) {return snapshot(&state,&session);}
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                Err(if enabled {"Windows did not confirm the connection. Turn on the device and keep it nearby."} else {"Windows did not confirm disconnection. The device may still be in use."}.into())
+            })();
+            if let Ok(mut data)=state.0.lock() {if active(&data,&session).is_ok() {data.pairing=None;}}
+            result
+        }).await.map_err(|_|"Bluetooth connection was interrupted.".to_owned())?
     }
     async fn unpair(app: &tauri::AppHandle, state: State, session: String, id: String) -> Result<Value,String> {
         let (sender,receiver) = tokio::sync::oneshot::channel();
@@ -272,6 +314,7 @@ mod platform {
             active(&data,&session)?;
             data.devices.remove(&id);
         }
+        audio::invalidate();
         snapshot(&state,&session)
     }
     async fn set_enabled(app: &tauri::AppHandle,state: State,session: String,enabled: bool) -> Result<Value,String> {
@@ -321,6 +364,7 @@ mod platform {
             "bluetooth_stop" => { stop(&state,&session); Ok(Value::Null) },
             "bluetooth_pair" => pair(app,state,session,args["id"].as_str().filter(|id|id.len()<2048).ok_or("Invalid device.")?.into()).await,
             "bluetooth_set_enabled" => set_enabled(app,state,session,args["enabled"].as_bool().ok_or("Invalid Bluetooth state.")?).await,
+            "bluetooth_set_connection" => set_connection(state,session,args["id"].as_str().filter(|id|id.len()<2048).ok_or("Invalid device.")?.into(),args["enabled"].as_bool().ok_or("Invalid connection state.")?).await,
             "bluetooth_unpair" => {
                 if args["confirmed"].as_bool() != Some(true) { return Err("Confirm device removal first.".into()); }
                 unpair(app,state,session,args["id"].as_str().filter(|id|id.len()<2048).ok_or("Invalid device.")?.into()).await

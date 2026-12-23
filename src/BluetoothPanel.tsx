@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Bluetooth,
-  Check,
-  Settings2,
-  LoaderCircle,
-  RefreshCw,
-} from "lucide-react";
+import { Bluetooth, LoaderCircle, RefreshCw } from "lucide-react";
 import { Dialog } from "./Dialog";
 import { invoke } from "./bridge";
 
@@ -15,6 +9,7 @@ type Device = {
   paired: boolean;
   connected: boolean;
   canPair: boolean;
+  canConnect: boolean;
 };
 type Snapshot = {
   available: boolean;
@@ -27,7 +22,8 @@ const message = (error: unknown) =>
 
 export function BluetoothPanel({ close }: { close: () => void }) {
   const session = useRef(crypto.randomUUID()).current;
-  const monitoring = useRef(false);
+  const monitoring = useRef(false),
+    revision = useRef(0);
   const alive = useRef(true),
     running = useRef(false),
     polling = useRef(false);
@@ -35,9 +31,17 @@ export function BluetoothPanel({ close }: { close: () => void }) {
   const [busy, setBusy] = useState<string | null>("scan"),
     [error, setError] = useState(""),
     [status, setStatus] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const selected = snapshot?.devices.find((device) => device.id === selectedId);
+  const [pending, setPending] = useState<{
+    id: string;
+    enabled: boolean;
+  } | null>(null);
+  async function changeConnection(device: Device) {
+    if (running.current) return;
+    const enabled = !device.connected;
+    setPending({ id: device.id, enabled });
+    await run("bluetooth_set_connection", { id: device.id, enabled });
+    if (alive.current) setPending(null);
+  }
   async function run(
     action: string,
     args: Record<string, unknown> = {},
@@ -45,6 +49,7 @@ export function BluetoothPanel({ close }: { close: () => void }) {
   ) {
     if (running.current) return;
     running.current = true;
+    revision.current++;
     setBusy(action);
     setError("");
     setStatus("");
@@ -79,12 +84,15 @@ export function BluetoothPanel({ close }: { close: () => void }) {
       )
         return;
       polling.current = true;
+      const before = revision.current;
       invoke<Snapshot>("bluetooth_snapshot", { session })
         .then((next) => {
-          if (alive.current && !running.current) setSnapshot(next);
+          if (alive.current && !running.current && revision.current === before)
+            setSnapshot(next);
         })
         .catch((err) => {
-          if (alive.current && !running.current) setError(message(err));
+          if (alive.current && !running.current && revision.current === before)
+            setError(message(err));
         })
         .finally(() => {
           polling.current = false;
@@ -98,14 +106,88 @@ export function BluetoothPanel({ close }: { close: () => void }) {
       void invoke("bluetooth_stop", { session }).catch(() => {});
     };
   }, [session]);
+  const devices = snapshot?.enabled ? snapshot.devices : [];
+  const renderDevice = (device: Device) => {
+    const changing = pending?.id === device.id;
+    return (
+      <div
+        className={`bluetooth-device ${changing ? "pending" : ""}`}
+        key={device.id}
+      >
+        <span className="bluetooth-device-icon">
+          <Bluetooth size={21} aria-hidden="true" />
+        </span>
+        <div className="bluetooth-device-name">
+          <strong>{device.name}</strong>
+          <span>
+            {changing
+              ? pending.enabled
+                ? "Connecting…"
+                : "Disconnecting…"
+              : device.connected
+                ? "Connected"
+                : device.paired
+                  ? "Not connected"
+                  : "Ready to pair"}
+          </span>
+          {device.paired && !device.canConnect && (
+            <span className="bluetooth-unsupported">
+              Connection control unavailable
+            </span>
+          )}
+        </div>
+        {device.paired ? (
+          <div className="bluetooth-switch-area">
+            {changing && (
+              <LoaderCircle className="spin" size={16} aria-hidden="true" />
+            )}
+            <button
+              className={`switch ${device.connected ? "on" : ""}`}
+              role="switch"
+              aria-label={`Connection for ${device.name}`}
+              aria-checked={device.connected}
+              aria-busy={changing}
+              disabled={Boolean(busy) || !device.canConnect}
+              title={
+                device.canConnect
+                  ? device.connected
+                    ? "Disconnect"
+                    : "Connect"
+                  : "This device does not expose a supported audio connection"
+              }
+              onClick={() => void changeConnection(device)}
+            >
+              <span />
+            </button>
+          </div>
+        ) : (
+          <button
+            className="text-button bluetooth-pair"
+            disabled={Boolean(busy) || !device.canPair}
+            aria-label={`Pair ${device.name}`}
+            onClick={() =>
+              void run(
+                "bluetooth_pair",
+                { id: device.id },
+                "Paired. Your device is ready.",
+              )
+            }
+          >
+            Pair
+          </button>
+        )}
+      </div>
+    );
+  };
   return (
     <Dialog title="Bluetooth" close={close} className="bluetooth-dialog">
       <div className="bluetooth-power">
-        <span>
-          <Bluetooth size={23} />
-          Bluetooth
-        </span>
+        <div>
+          <strong>Bluetooth</strong>
+          <span>{snapshot?.enabled ? "On" : "Off"}</span>
+        </div>
         <button
+          className={`switch ${snapshot?.enabled ? "on" : ""}`}
           role="switch"
           aria-label="Bluetooth power"
           aria-checked={snapshot?.enabled ?? false}
@@ -114,35 +196,35 @@ export function BluetoothPanel({ close }: { close: () => void }) {
             void run("bluetooth_set_enabled", { enabled: !snapshot?.enabled })
           }
         >
-          {snapshot?.enabled ? "On" : "Off"}
+          <span />
         </button>
       </div>
-      <p className="bluetooth-help">
-        Put your device in pairing mode. Windows will ask you to confirm pairing
-        or a PIN.
-      </p>
       <div className="bluetooth-scan-heading">
         <span role="status">
           {busy === "bluetooth_pair"
-            ? "Complete pairing in Windows…"
-            : busy
-              ? "Please wait…"
-              : snapshot?.scanning
-                ? "Searching for devices…"
-                : "Devices"}
+            ? "Confirm pairing…"
+            : pending
+              ? pending.enabled
+                ? "Connecting…"
+                : "Disconnecting…"
+              : busy
+                ? "Please wait…"
+                : snapshot?.scanning
+                  ? "Searching nearby…"
+                  : "Devices"}
         </span>
         <button
-          className="secondary"
+          className="icon-button"
+          aria-label="Scan for Bluetooth devices"
+          title="Scan for devices"
           disabled={Boolean(busy) || !snapshot?.enabled}
           onClick={() => void run("bluetooth_start")}
-          aria-label="Scan for Bluetooth devices"
         >
           {busy === "bluetooth_start" ? (
-            <LoaderCircle className="spin" size={18} />
+            <LoaderCircle className="spin" size={19} />
           ) : (
-            <RefreshCw size={18} />
+            <RefreshCw size={19} />
           )}
-          Scan
         </button>
       </div>
       {error && (
@@ -161,130 +243,33 @@ export function BluetoothPanel({ close }: { close: () => void }) {
         aria-busy={Boolean(busy)}
       >
         {!snapshot && busy && <p>Looking for Bluetooth adapters…</p>}
-        {snapshot && !snapshot.available && (
-          <p>No Bluetooth adapter found. Check your adapter in Windows.</p>
-        )}
+        {snapshot && !snapshot.available && <p>No Bluetooth adapter found.</p>}
         {snapshot?.available && !snapshot.enabled && (
-          <p>Bluetooth is off. Turn it on to find devices.</p>
+          <p>Turn on Bluetooth to find your devices.</p>
         )}
-        {snapshot?.enabled && !snapshot.devices.length && (
+        {snapshot?.enabled && !devices.length && (
           <p>
             {snapshot.scanning
-              ? "No devices yet. Keep your device nearby and discoverable."
-              : "No devices found. Try scanning again."}
+              ? "Keep your device nearby and discoverable."
+              : "No devices found. Scan again."}
           </p>
         )}
-        {snapshot?.enabled &&
-          snapshot.devices.map((device) => (
-            <div className="bluetooth-device" key={device.id}>
-              <Bluetooth size={21} aria-hidden="true" />
-              <div className="bluetooth-device-name">
-                <strong>{device.name}</strong>
-                <span>
-                  {device.connected
-                    ? "Connected"
-                    : device.paired
-                      ? "Paired · not connected"
-                      : "Available to pair"}
-                </span>
-              </div>
-              {device.connected && <Check size={20} aria-label="Connected" />}
-              {device.paired ? (
-                <button
-                  className="secondary"
-                  disabled={Boolean(busy)}
-                  aria-label={`Configure ${device.name}`}
-                  onClick={() => {
-                    setSelectedId(device.id);
-                    setConfirmRemove(false);
-                  }}
-                >
-                  <Settings2 size={19} />
-                  Settings
-                </button>
-              ) : (
-                <button
-                  className="secondary"
-                  disabled={Boolean(busy) || !device.canPair}
-                  aria-label={`Pair ${device.name}`}
-                  onClick={() =>
-                    void run(
-                      "bluetooth_pair",
-                      { id: device.id },
-                      "Paired. Windows manages the device connection.",
-                    )
-                  }
-                >
-                  Pair
-                </button>
-              )}
-            </div>
-          ))}
+        {devices.some((d) => d.paired) && (
+          <section aria-label="Paired devices">
+            <h3>My devices</h3>
+            {devices.filter((d) => d.paired).map(renderDevice)}
+          </section>
+        )}
+        {devices.some((d) => !d.paired) && (
+          <section aria-label="Available devices">
+            <h3>Available devices</h3>
+            {devices.filter((d) => !d.paired).map(renderDevice)}
+          </section>
+        )}
       </div>
-      {selected && (
-        <section
-          className="bluetooth-device-settings"
-          aria-label="Device settings"
-        >
-          <h3>{selected.name}</h3>
-          <p>{selected.connected ? "Connected" : "Paired · not connected"}</p>
-          <p>
-            Reconnection depends on the device's Bluetooth profile. Keep the
-            device powered on and nearby.
-          </p>
-          {confirmRemove ? (
-            <>
-              <p>
-                Remove {selected.name}? It will disconnect and need pairing
-                again before use.
-              </p>
-              <div className="form-actions">
-                <button
-                  className="secondary"
-                  disabled={Boolean(busy)}
-                  onClick={() => setConfirmRemove(false)}
-                >
-                  Cancel removal
-                </button>
-                <button
-                  className="secondary"
-                  disabled={Boolean(busy)}
-                  onClick={async () => {
-                    await run(
-                      "bluetooth_unpair",
-                      { id: selected.id, confirmed: true },
-                      "Device removed. Scan to pair it again.",
-                    );
-                    if (alive.current) setConfirmRemove(false);
-                  }}
-                >
-                  Confirm removal
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="form-actions">
-              <button
-                className="secondary"
-                disabled={Boolean(busy)}
-                onClick={() => setSelectedId(null)}
-              >
-                Back to devices
-              </button>
-              <button
-                className="secondary"
-                disabled={Boolean(busy)}
-                onClick={() => setConfirmRemove(true)}
-              >
-                Remove device
-              </button>
-            </div>
-          )}
-        </section>
-      )}
       <p className="bluetooth-help">
-        Manage power, pairing and device removal here. Windows may show a
-        security confirmation when pairing.
+        Put new devices in pairing mode to add them. Connection switches are
+        available for compatible audio devices.
       </p>
     </Dialog>
   );
