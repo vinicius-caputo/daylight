@@ -97,7 +97,6 @@ Use **Settings → Background blur** to choose a sharp or soft album-artwork bac
 
 In version 0.19.0, the **Bluetooth** toolbar button opens a device panel. Put a device in pairing mode, choose **Pair**, and follow Windows' confirmation or PIN prompt. The panel distinguishes paired devices from connected devices. Use **Windows** beside a paired device to open Windows settings for reconnection, including audio devices. You can also turn the radio on or off when Windows allows it. Discovery stops after 30 seconds or on closing the panel; Bluetooth actions are disabled in game mode. Version 0.18.0 includes only the blur control, without Bluetooth.
 
-
 Maintainers: see [signed update setup and release instructions](docs/updates.md) for the signing key, GitHub Secret and generated manifest.
 
 ## Getting started
