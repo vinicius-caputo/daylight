@@ -218,6 +218,8 @@ export default function App() {
   const background = settings.ambientArtwork
     ? (!artworkError && media?.artwork) || "/daylight.png"
     : null;
+  const backgroundBlur = blurDraft ?? settings.backgroundBlur;
+  const artworkBleed = backgroundBlur * 2;
   async function musicControl(action: "toggle" | "next" | "previous") {
     await run(async () => {
       await invoke("spotify_control", { action });
@@ -483,7 +485,10 @@ export default function App() {
                   : "album-background"
               }
               style={{
-                filter: `blur(${blurDraft ?? settings.backgroundBlur}px) saturate(1.15)`,
+                filter: `blur(${backgroundBlur}px) saturate(1.15)`,
+                inset: -artworkBleed,
+                width: `calc(100% + ${artworkBleed * 2}px)`,
+                height: `calc(100% + ${artworkBleed * 2}px)`,
               }}
               src={background}
               onError={() => {
@@ -879,57 +884,60 @@ export default function App() {
               </button>
             </div>
             <TagSettings />
-            <div className="setting-row">
-              <div>
-                <strong>Album artwork background</strong>
-                <p>A soft glow when Spotify shares the album artwork.</p>
+            <details className="tag-settings artwork-settings">
+              <summary>Album artwork background</summary>
+              <div className="setting-row">
+                <div>
+                  <strong>Use album artwork</strong>
+                  <p>Use the current album cover as your background.</p>
+                </div>
+                <button
+                  className={`switch ${settings.ambientArtwork ? "on" : ""}`}
+                  role="switch"
+                  aria-label="Album artwork background"
+                  aria-checked={settings.ambientArtwork}
+                  onClick={() =>
+                    void run(() =>
+                      changeSetting({
+                        ambientArtwork: !settings.ambientArtwork,
+                      }),
+                    )
+                  }
+                >
+                  <span />
+                </button>
               </div>
-              <button
-                className={`switch ${settings.ambientArtwork ? "on" : ""}`}
-                role="switch"
-                aria-label="Album artwork background"
-                aria-checked={settings.ambientArtwork}
-                onClick={() =>
-                  void run(() =>
-                    changeSetting({
-                      ambientArtwork: !settings.ambientArtwork,
-                    }),
-                  )
-                }
-              >
-                <span />
-              </button>
-            </div>
-            <div className="background-blur-control">
-              <label htmlFor="background-blur">
-                Background blur{" "}
-                <output>{blurDraft ?? settings.backgroundBlur}px</output>
-              </label>
-              <input
-                id="background-blur"
-                type="range"
-                min="0"
-                max="60"
-                step="1"
-                disabled={!settings.ambientArtwork}
-                value={blurDraft ?? settings.backgroundBlur}
-                onChange={(event) => previewBlur(Number(event.target.value))}
-                onPointerUp={() => {
-                  void flushBlur().catch((error) =>
-                    setNotice(errorText(error)),
-                  );
-                }}
-                onBlur={() => {
-                  void flushBlur().catch((error) =>
-                    setNotice(errorText(error)),
-                  );
-                }}
-              />
-              <div className="blur-range-labels">
-                <span>Sharp</span>
-                <span>Soft</span>
+              <div className="background-blur-control">
+                <label htmlFor="background-blur">
+                  Background blur{" "}
+                  <output>{blurDraft ?? settings.backgroundBlur}px</output>
+                </label>
+                <input
+                  id="background-blur"
+                  type="range"
+                  min="0"
+                  max="60"
+                  step="1"
+                  disabled={!settings.ambientArtwork}
+                  value={blurDraft ?? settings.backgroundBlur}
+                  onChange={(event) => previewBlur(Number(event.target.value))}
+                  onPointerUp={() => {
+                    void flushBlur().catch((error) =>
+                      setNotice(errorText(error)),
+                    );
+                  }}
+                  onBlur={() => {
+                    void flushBlur().catch((error) =>
+                      setNotice(errorText(error)),
+                    );
+                  }}
+                />
+                <div className="blur-range-labels">
+                  <span>Sharp</span>
+                  <span>Soft</span>
+                </div>
               </div>
-            </div>
+            </details>
             <div className="setting-row">
               <div>
                 <strong>Track progress</strong>

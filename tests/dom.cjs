@@ -1111,8 +1111,7 @@ async function bluetoothPanelFlow() {
     ],
   };
   let failScan = false,
-    pendingPair,
-    pairingStarted;
+    pendingPair;
   const desktop = {
     onServices() {
       return () => {};
@@ -1120,11 +1119,17 @@ async function bluetoothPanelFlow() {
     async invoke(command, args) {
       if (command.startsWith("bluetooth_")) {
         calls.push({ command, args });
-        if (
-          command === "bluetooth_stop" ||
-          command === "bluetooth_windows_settings"
-        )
-          return null;
+        if (command === "bluetooth_stop") return null;
+        assert.notEqual(command, "bluetooth_windows_settings");
+        if (command === "bluetooth_unpair") {
+          assert.equal(args.confirmed, true);
+          if (args.id === "keyboard")
+            throw Error("Device removal denied by Windows.");
+          state = {
+            ...state,
+            devices: state.devices.filter((d) => d.id !== args.id),
+          };
+        }
         if (command === "bluetooth_start" && failScan)
           throw Error("Windows denied Bluetooth access.");
         if (command === "bluetooth_set_enabled")
@@ -1172,12 +1177,44 @@ async function bluetoothPanelFlow() {
       calls.filter((c) => c.command === "bluetooth_start").length,
       1,
     );
-    assert.ok(button("Connect Speaker in Windows"));
-    assert.equal(button("Connect Keyboard in Windows"), undefined);
-    button("Connect Speaker in Windows").click();
+    assert.ok(button("Configure Speaker"));
+    assert.ok(button("Configure Keyboard"));
+    button("Configure Speaker").click();
     await wait(() =>
-      calls.some((c) => c.command === "bluetooth_windows_settings"),
+      w.document.querySelector('[aria-label="Device settings"]'),
     );
+    assert.equal(button("Windows Bluetooth settings"), undefined);
+    button("Remove device").click();
+    await wait(() => button("Cancel removal"));
+    button("Cancel removal").click();
+    assert.equal(
+      calls.filter((c) => c.command === "bluetooth_unpair").length,
+      0,
+    );
+    await wait(() => button("Remove device"));
+    button("Remove device").click();
+    await wait(() => button("Confirm removal"));
+    button("Confirm removal").click();
+    await wait(() => !button("Configure Speaker"));
+    assert.equal(
+      calls.filter((c) => c.command === "bluetooth_unpair").length,
+      1,
+    );
+    button("Configure Keyboard").click();
+    await wait(() => button("Remove device"));
+    button("Remove device").click();
+    await wait(() => button("Confirm removal"));
+    button("Confirm removal").click();
+    await wait(() =>
+      w.document
+        .querySelector('.bluetooth-dialog [role="alert"]')
+        ?.textContent.includes("removal denied"),
+    );
+    assert.ok(
+      button("Configure Keyboard"),
+      "Failed removal preserves the device",
+    );
+    button("Back to devices").click();
     await wait(() => !button("Pair Headphones").disabled);
     button("Pair Headphones").click();
     await wait(() => pendingPair);
@@ -1185,7 +1222,7 @@ async function bluetoothPanelFlow() {
     button("Pair Headphones").click();
     assert.equal(calls.filter((c) => c.command === "bluetooth_pair").length, 1);
     pendingPair();
-    await wait(() => button("Connect Headphones in Windows"));
+    await wait(() => button("Configure Headphones"));
     assert.ok(
       w.document
         .querySelector(".bluetooth-devices")
@@ -1222,7 +1259,7 @@ async function bluetoothPanelFlow() {
     assert.equal(calls.length, count, "Closing stops Bluetooth polling");
     failScan = false;
     button("Bluetooth").click();
-    await wait(() => button("Connect Headphones in Windows"));
+    await wait(() => button("Configure Headphones"));
     const last = calls.filter((c) => c.command === "bluetooth_start").at(-1)
       .args.session;
     assert.notEqual(firstSession, last);
@@ -1248,7 +1285,7 @@ async function bluetoothPanelFlow() {
         ?.textContent.includes("No Bluetooth adapter"),
     );
     assert.ok(button("Bluetooth power").disabled);
-    assert.ok(!button("Windows Bluetooth settings").disabled);
+    assert.equal(button("Windows Bluetooth settings"), undefined);
     button("Close").click();
     button("Game mode").click();
     await wait(
@@ -1261,7 +1298,7 @@ async function bluetoothPanelFlow() {
     ui.close();
   }
   console.log(
-    "PASS: Bluetooth stays idle, opens once, separates paired/connected status, pairs without duplicate requests, handles power/permission failures, stops on close and disables in game mode.",
+    "PASS: Bluetooth stays idle, configures devices inside the app, confirms removals, preserves failed removals, pairs once, handles permission errors and stops on close.",
   );
 }
 async function backgroundBlurPreference() {
@@ -1270,9 +1307,17 @@ async function backgroundBlurPreference() {
     const { w, wait, button, input } = ui;
     await wait(() => button("New task") && !button("New task").disabled);
     button("Settings").click();
+    const card = await wait(() =>
+      w.document.querySelector(".artwork-settings"),
+    );
+    assert.equal(card.open, false);
+    assert.ok(card.contains(button("Album artwork background")));
+    card.querySelector("summary").click();
+    await wait(() => card.open);
     const slider = await wait(() =>
       w.document.querySelector("#background-blur"),
     );
+    assert.ok(card.contains(slider));
     assert.equal(slider.value, "24");
     input(slider, "8");
     await wait(() =>
@@ -1286,6 +1331,11 @@ async function backgroundBlurPreference() {
           ?.backgroundBlur === 8,
     );
     input(slider, "0");
+    await wait(
+      () =>
+        w.document.querySelector('[data-testid="daylight-background"]').style
+          .width === "calc(100% + 0px)",
+    );
     button("Close").click();
     await wait(
       () =>
@@ -1296,6 +1346,9 @@ async function backgroundBlurPreference() {
     await wait(
       () => w.document.querySelector("#background-blur")?.value === "0",
     );
+    const reopened = w.document.querySelector(".artwork-settings");
+    assert.equal(reopened.open, false);
+    reopened.querySelector("summary").click();
     button("Album artwork background").click();
     await wait(() => w.document.querySelector("#background-blur").disabled);
     assert.deepEqual(ui.errors, []);

@@ -93,9 +93,10 @@ Starting with 0.17.0, Daylight checks for newer signed releases once when it ope
 
 Install the first updater-enabled release manually using the setup executable. Portable copies offer **Download installer** instead of replacing a running loose executable. Existing local tasks, calendars and settings use the same data directory. The current version is shown at the bottom of **Settings**.
 
-Use **Settings → Background blur** to choose a sharp or soft album-artwork background (0–60px). Changes preview immediately and are saved automatically.
+Use **Settings → Album artwork background → Background blur** to choose a sharp or soft album-artwork background (0–60px). Changes preview immediately and are saved automatically.
 
-In version 0.19.0, the **Bluetooth** toolbar button opens a device panel. Put a device in pairing mode, choose **Pair**, and follow Windows' confirmation or PIN prompt. The panel distinguishes paired devices from connected devices. Use **Windows** beside a paired device to open Windows settings for reconnection, including audio devices. You can also turn the radio on or off when Windows allows it. Discovery stops after 30 seconds or on closing the panel; Bluetooth actions are disabled in game mode. Version 0.18.0 includes only the blur control, without Bluetooth.
+The **Bluetooth** toolbar button opens a device panel with power, scan, pairing and device settings. Choose **Settings** beside a paired device to inspect its status and remove its pairing after confirmation. All controls stay in Daylight; there is no Windows Settings shortcut. Windows may still show a mandatory pairing consent/PIN dialog. Reconnection depends on the device's Bluetooth profile; generic audio reconnect/disconnect is not offered. Discovery stops after 30 seconds or on closing the panel; Bluetooth actions are disabled in game mode. Version 0.18.0 includes only the blur control, without Bluetooth.
+
 
 Maintainers: see [signed update setup and release instructions](docs/updates.md) for the signing key, GitHub Secret and generated manifest.
 

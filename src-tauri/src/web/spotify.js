@@ -64,27 +64,53 @@
   );
   const image = root?.querySelector('img[data-testid="cover-art-image"], img');
   const mediaImages = metadata?.artwork || [];
+  // Prefer an explicitly supplied larger cover over the small player thumbnail.
+  // Keep URLs exactly as Spotify provided them (including signed query strings).
+  const dimensions = (sizes) =>
+    Math.max(
+      0,
+      ...String(sizes || "")
+        .split(/\s+/)
+        .map((value) => {
+          const match = /^(\d+)x(\d+)$/.exec(value);
+          return match ? Math.min(Number(match[1]), Number(match[2])) : 0;
+        }),
+    );
+  const candidates = [
+    { src: image?.currentSrc, size: image?.naturalWidth || image?.width || 0 },
+    { src: image?.src, size: image?.naturalWidth || image?.width || 0 },
+    ...mediaImages.map((value) => ({
+      src: value.src,
+      size: dimensions(value.sizes),
+    })),
+    ...(image?.srcset || "").split(",").map((value) => {
+      const [src, width] = value.trim().split(/\s+/);
+      return {
+        src,
+        size: /^\d+w$/.test(width || "") ? Number(width.slice(0, -1)) : 0,
+      };
+    }),
+  ];
   const artwork =
-    [
-      image?.currentSrc,
-      image?.src,
-      ...mediaImages.map((value) => value.src).reverse(),
-    ].find((source) => {
-      try {
-        const url = new URL(source);
-        return (
-          url.protocol === "https:" &&
-          !url.username &&
-          !url.password &&
-          ["scdn.co", "spotifycdn.com"].some(
-            (domain) =>
-              url.hostname === domain || url.hostname.endsWith(`.${domain}`),
-          )
-        );
-      } catch {
-        return false;
-      }
-    }) || null;
+    candidates
+      .sort((a, b) => b.size - a.size)
+      .map((value) => value.src)
+      .find((source) => {
+        try {
+          const url = new URL(source);
+          return (
+            url.protocol === "https:" &&
+            !url.username &&
+            !url.password &&
+            ["scdn.co", "spotifycdn.com"].some(
+              (domain) =>
+                url.hostname === domain || url.hostname.endsWith(`.${domain}`),
+            )
+          );
+        } catch {
+          return false;
+        }
+      }) || null;
   const title = text(titleNode) || metadata?.title || "";
   if (!title) return null;
   const toggle = button("toggle");

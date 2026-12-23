@@ -1938,3 +1938,30 @@ main {
   color: #a9d5bc;
   font-size: 14px;
 }
+
+.artwork-settings .setting-row {
+  margin-top: 4px;
+}
+.artwork-settings .background-blur-control {
+  margin-bottom: 8px;
+}
+.bluetooth-device-settings {
+  padding: 14px;
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #ffffff06;
+}
+.bluetooth-device-settings h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.bluetooth-device-settings p {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.bluetooth-device-settings .form-actions {
+  flex-wrap: wrap;
+}

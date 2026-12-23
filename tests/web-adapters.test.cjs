@@ -453,3 +453,31 @@ test("Discord account switches remain clickable without a native button tag", ()
       assert.equal(snapshot().audio.deafened, false);
     },
   ));
+
+test("Spotify prefers the largest supplied artwork and rejects untrusted image hosts", () => {
+  page("spotify", player, (w, read) => {
+    Object.defineProperty(w.navigator, "mediaSession", {
+      configurable: true,
+      value: {
+        metadata: {
+          artwork: [
+            { src: "https://i.scdn.co/image/small", sizes: "64x64" },
+            { src: "https://example.org/unsafe", sizes: "4096x4096" },
+            {
+              src: "https://i.scdn.co/image/large?quality=original",
+              sizes: "640x640",
+            },
+          ],
+        },
+      },
+    });
+    assert.equal(
+      read().artwork,
+      "https://i.scdn.co/image/large?quality=original",
+    );
+    const image = w.document.querySelector("img");
+    image.srcset =
+      "https://i.scdn.co/image/medium 320w, https://i.scdn.co/image/full 1024w";
+    assert.equal(read().artwork, "https://i.scdn.co/image/full");
+  });
+});

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Bluetooth,
   Check,
-  ExternalLink,
+  Settings2,
   LoaderCircle,
   RefreshCw,
 } from "lucide-react";
@@ -35,6 +35,9 @@ export function BluetoothPanel({ close }: { close: () => void }) {
   const [busy, setBusy] = useState<string | null>("scan"),
     [error, setError] = useState(""),
     [status, setStatus] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const selected = snapshot?.devices.find((device) => device.id === selectedId);
   async function run(
     action: string,
     args: Record<string, unknown> = {},
@@ -185,17 +188,19 @@ export function BluetoothPanel({ close }: { close: () => void }) {
                       : "Available to pair"}
                 </span>
               </div>
-              {device.connected ? (
-                <Check size={22} aria-label="Connected" />
-              ) : device.paired ? (
+              {device.connected && <Check size={20} aria-label="Connected" />}
+              {device.paired ? (
                 <button
                   className="secondary"
                   disabled={Boolean(busy)}
-                  aria-label={`Connect ${device.name} in Windows`}
-                  onClick={() => void run("bluetooth_windows_settings")}
+                  aria-label={`Configure ${device.name}`}
+                  onClick={() => {
+                    setSelectedId(device.id);
+                    setConfirmRemove(false);
+                  }}
                 >
-                  <ExternalLink size={17} />
-                  Windows
+                  <Settings2 size={19} />
+                  Settings
                 </button>
               ) : (
                 <button
@@ -216,17 +221,71 @@ export function BluetoothPanel({ close }: { close: () => void }) {
             </div>
           ))}
       </div>
-      <div className="bluetooth-footer">
-        <p>Reconnecting paired audio devices may require Windows settings.</p>
-        <button
-          className="secondary"
-          disabled={Boolean(busy)}
-          onClick={() => void run("bluetooth_windows_settings")}
+      {selected && (
+        <section
+          className="bluetooth-device-settings"
+          aria-label="Device settings"
         >
-          <ExternalLink size={18} />
-          Windows Bluetooth settings
-        </button>
-      </div>
+          <h3>{selected.name}</h3>
+          <p>{selected.connected ? "Connected" : "Paired · not connected"}</p>
+          <p>
+            Reconnection depends on the device's Bluetooth profile. Keep the
+            device powered on and nearby.
+          </p>
+          {confirmRemove ? (
+            <>
+              <p>
+                Remove {selected.name}? It will disconnect and need pairing
+                again before use.
+              </p>
+              <div className="form-actions">
+                <button
+                  className="secondary"
+                  disabled={Boolean(busy)}
+                  onClick={() => setConfirmRemove(false)}
+                >
+                  Cancel removal
+                </button>
+                <button
+                  className="secondary"
+                  disabled={Boolean(busy)}
+                  onClick={async () => {
+                    await run(
+                      "bluetooth_unpair",
+                      { id: selected.id, confirmed: true },
+                      "Device removed. Scan to pair it again.",
+                    );
+                    if (alive.current) setConfirmRemove(false);
+                  }}
+                >
+                  Confirm removal
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="form-actions">
+              <button
+                className="secondary"
+                disabled={Boolean(busy)}
+                onClick={() => setSelectedId(null)}
+              >
+                Back to devices
+              </button>
+              <button
+                className="secondary"
+                disabled={Boolean(busy)}
+                onClick={() => setConfirmRemove(true)}
+              >
+                Remove device
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+      <p className="bluetooth-help">
+        Manage power, pairing and device removal here. Windows may show a
+        security confirmation when pairing.
+      </p>
     </Dialog>
   );
 }

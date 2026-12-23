@@ -9,7 +9,7 @@ mod platform {
     use windows::{
         core::{HSTRING, Interface},
         Devices::{
-            Enumeration::{DeviceInformation, DeviceInformationKind, DeviceInformationUpdate, DevicePairingResultStatus, DeviceWatcher},
+            Enumeration::{DeviceInformation, DeviceInformationKind, DeviceInformationUpdate, DevicePairingResultStatus, DeviceUnpairingResultStatus, DeviceWatcher},
             Radios::{Radio, RadioAccessStatus, RadioKind, RadioState},
         },
         Foundation::{IPropertyValue, TypedEventHandler},
@@ -200,7 +200,7 @@ mod platform {
                 let mut data = start_state.0.lock().map_err(|_| "Bluetooth is unavailable.")?;
                 active(&data,&start_session)?;
                 if data.pairing.is_some() { return Err("Another pairing is already in progress.".to_owned()); }
-                let operation = pairing.PairAsync().map_err(|e| error("Could not start pairing. Try Windows Bluetooth settings",e))?;
+                let operation = pairing.PairAsync().map_err(|e| error("Could not start pairing. Keep the device nearby and in pairing mode",e))?;
                 let cancel = operation.clone();
                 data.pairing = Some(Box::new(move || { let _ = cancel.Cancel(); }));
                 Ok(operation)
@@ -219,7 +219,7 @@ mod platform {
         let status = result.map_err(|_| "Pairing timed out. Put the device in pairing mode and try again.")?
             .and_then(|r| r.Status()).map_err(|e| error("Pairing did not complete",e))?;
         if ![DevicePairingResultStatus::Paired,DevicePairingResultStatus::AlreadyPaired].contains(&status) {
-            return Err(format!("Windows could not pair this device (status {}). Check pairing mode or use Windows settings.",status.0));
+            return Err(format!("Windows could not pair this device (status {}). Keep the device nearby and check its pairing mode.",status.0));
         }
         // Refresh pairing metadata without fabricating a connected state.
         tokio::task::spawn_blocking(move || {
@@ -234,6 +234,45 @@ mod platform {
             }
             snapshot(&state,&session)
         }).await.map_err(|_| "Could not refresh Bluetooth devices.".to_owned())?
+    }
+    async fn unpair(app: &tauri::AppHandle, state: State, session: String, id: String) -> Result<Value,String> {
+        let (sender,receiver) = tokio::sync::oneshot::channel();
+        let start_state = state.clone();
+        let start_session = session.clone();
+        let target = id.clone();
+        app.run_on_main_thread(move || {
+            let result = (|| {
+                let mut data = start_state.0.lock().map_err(|_| "Bluetooth is unavailable.")?;
+                active(&data,&start_session)?;
+                if data.pairing.is_some() { return Err("Another device operation is in progress.".to_owned()); }
+                let info = data.devices.get(&target).ok_or("Device not found. Scan again.")?;
+                let operation = info.Pairing().and_then(|p| p.UnpairAsync()).map_err(|e| error("Could not remove this device",e))?;
+                let cancel = operation.clone();
+                data.pairing = Some(Box::new(move || { let _ = cancel.Cancel(); }));
+                Ok(operation)
+            })();
+            let _ = sender.send(result);
+        }).map_err(|e|e.to_string())?;
+        let operation = receiver.await.map_err(|_| "Windows did not respond.")??;
+        let cancel = operation.clone();
+        let result = tokio::time::timeout(Duration::from_secs(30), operation).await;
+        if result.is_err() { let _ = cancel.Cancel(); }
+        {
+            let mut data = state.0.lock().map_err(|_| "Bluetooth is unavailable.")?;
+            active(&data,&session)?;
+            data.pairing = None;
+        }
+        let status = result.map_err(|_| "Removing the device timed out.")?
+            .and_then(|r|r.Status()).map_err(|e|error("Could not remove this device",e))?;
+        if ![DeviceUnpairingResultStatus::Unpaired,DeviceUnpairingResultStatus::AlreadyUnpaired].contains(&status) {
+            return Err(format!("Windows could not remove this device (status {}).", status.0));
+        }
+        {
+            let mut data = state.0.lock().map_err(|_| "Bluetooth is unavailable.")?;
+            active(&data,&session)?;
+            data.devices.remove(&id);
+        }
+        snapshot(&state,&session)
     }
     async fn set_enabled(app: &tauri::AppHandle,state: State,session: String,enabled: bool) -> Result<Value,String> {
         {
@@ -282,7 +321,10 @@ mod platform {
             "bluetooth_stop" => { stop(&state,&session); Ok(Value::Null) },
             "bluetooth_pair" => pair(app,state,session,args["id"].as_str().filter(|id|id.len()<2048).ok_or("Invalid device.")?.into()).await,
             "bluetooth_set_enabled" => set_enabled(app,state,session,args["enabled"].as_bool().ok_or("Invalid Bluetooth state.")?).await,
-            "bluetooth_windows_settings" => { webbrowser::open("ms-settings:bluetooth").map_err(|_|"Could not open Windows Bluetooth settings.")?; Ok(Value::Null) },
+            "bluetooth_unpair" => {
+                if args["confirmed"].as_bool() != Some(true) { return Err("Confirm device removal first.".into()); }
+                unpair(app,state,session,args["id"].as_str().filter(|id|id.len()<2048).ok_or("Invalid device.")?.into()).await
+            },
             _ => Err("Unknown Bluetooth command.".into()),
         }
     }
