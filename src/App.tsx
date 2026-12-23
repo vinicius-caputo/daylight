@@ -1,3 +1,4 @@
+import { BluetoothPanel } from "./BluetoothPanel";
 import { UpdateNotice } from "./UpdateNotice";
 import packageInfo from "../package.json";
 import { useDashboard } from "./useDashboard";
@@ -14,6 +15,7 @@ import {
 } from "./widgets/LayoutEditor";
 import { useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import {
+  Bluetooth,
   PanelsTopLeft,
   ArrowLeft,
   ExternalLink,
@@ -163,6 +165,7 @@ export default function App() {
     settingsQueue = useRef<Promise<void>>(Promise.resolve());
   const [settings, setSettings] = useState<Settings>(defaultSettings),
     [settingsOpen, setSettingsOpen] = useState(false);
+  const [bluetoothOpen, setBluetoothOpen] = useState(false);
   const [blurDraft, setBlurDraft] = useState<number | null>(null);
   const blurPending = useRef<number | null>(null),
     blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -306,9 +309,9 @@ export default function App() {
   useEffect(() => {
     if (!isDesktop || !remote) return;
     void invoke("set_service_visibility", {
-      visible: !settingsOpen && !editor,
+      visible: !settingsOpen && !editor && !bluetoothOpen,
     }).catch((error) => setNotice(errorText(error)));
-  }, [settingsOpen, editor, remote]);
+  }, [settingsOpen, editor, remote, bluetoothOpen]);
   useLayoutEffect(() => {
     if (!isDesktop || !remote || !remoteArea.current) return;
     const area = remoteArea.current;
@@ -622,6 +625,17 @@ export default function App() {
               <Settings2 size={21} />
             </IconButton>
             {isDesktop && !remote && (
+              <IconButton
+                label="Bluetooth"
+                disabled={busy || gameMode}
+                onClick={() => {
+                  if (allowInteraction()) setBluetoothOpen(true);
+                }}
+              >
+                <Bluetooth size={22} />
+              </IconButton>
+            )}
+            {isDesktop && !remote && (
               <KeepAwake
                 disabled={busy}
                 onError={setNotice}
@@ -755,6 +769,7 @@ export default function App() {
             busy ||
             Boolean(editor) ||
             settingsOpen ||
+            bluetoothOpen ||
             layoutOpen ||
             layoutEditing ||
             Boolean(pickingSlot) ||
@@ -807,6 +822,9 @@ export default function App() {
               )
             }
           />
+        )}
+        {bluetoothOpen && (
+          <BluetoothPanel close={() => setBluetoothOpen(false)} />
         )}
         {settingsOpen && (
           <Dialog

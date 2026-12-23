@@ -415,7 +415,7 @@ async function embeddedFlow() {
     );
     button("Exit full screen").click();
     await wait(() => button("Full screen") && !button("Full screen").disabled);
-    assert.equal(button("Bluetooth do Windows"), undefined);
+    assert.ok(button("Bluetooth"));
     assert.equal(
       w.document.querySelector('progress[aria-label="Progresso da música"]'),
       null,
@@ -790,7 +790,7 @@ async function embeddedFlow() {
     ui.close();
   }
   console.log(
-    "PASS: fullscreen, no Bluetooth, optional progress, full services-state snapshots, Windows media controls, Discord mute/deafen and saved sessions (mocked Tauri boundary).",
+    "PASS: fullscreen, optional progress, full services-state snapshots, Windows media controls, Discord mute/deafen and saved sessions (mocked Tauri boundary).",
   );
 }
 async function windowsMediaWithoutWebPlayer() {
@@ -863,7 +863,7 @@ async function windowsMediaWithoutWebPlayer() {
     );
     assert.deepEqual(events, ["services-state"]);
     assert.ok(ui.w.document.querySelector('[data-testid="album-background"]'));
-    assert.equal(ui.button("Bluetooth do Windows"), undefined);
+    assert.ok(ui.button("Bluetooth"));
     assert.ok(ui.w.document.querySelector(".media-progress"));
     assert.equal(
       ui.w.document.querySelector(".media-progress progress").value,
@@ -1065,7 +1065,12 @@ async function removedGainSettings() {
     );
     assert.deepEqual(
       JSON.parse(w.localStorage.getItem("daylight.settings.v1")),
-      { fullscreen: false, ambientArtwork: false, progressEnabled: true, backgroundBlur: 24 },
+      {
+        fullscreen: false,
+        ambientArtwork: false,
+        progressEnabled: true,
+        backgroundBlur: 24,
+      },
     );
     assert.deepEqual(ui.errors, []);
   } finally {
@@ -1075,27 +1080,231 @@ async function removedGainSettings() {
     "PASS: legacy gain settings are ignored and removed on save without resetting progress/artwork preferences.",
   );
 }
+async function bluetoothPanelFlow() {
+  const calls = [];
+  let state = {
+    available: true,
+    enabled: true,
+    scanning: true,
+    devices: [
+      {
+        id: "headphones",
+        name: "Headphones",
+        paired: false,
+        connected: false,
+        canPair: true,
+      },
+      {
+        id: "keyboard",
+        name: "Keyboard",
+        paired: true,
+        connected: true,
+        canPair: false,
+      },
+      {
+        id: "speaker",
+        name: "Speaker",
+        paired: true,
+        connected: false,
+        canPair: false,
+      },
+    ],
+  };
+  let failScan = false,
+    pendingPair,
+    pairingStarted;
+  const desktop = {
+    onServices() {
+      return () => {};
+    },
+    async invoke(command, args) {
+      if (command.startsWith("bluetooth_")) {
+        calls.push({ command, args });
+        if (
+          command === "bluetooth_stop" ||
+          command === "bluetooth_windows_settings"
+        )
+          return null;
+        if (command === "bluetooth_start" && failScan)
+          throw Error("Windows denied Bluetooth access.");
+        if (command === "bluetooth_set_enabled")
+          state = { ...state, enabled: args.enabled };
+        if (command === "bluetooth_pair") {
+          await new Promise((resolve) => {
+            pendingPair = resolve;
+          });
+          state = {
+            ...state,
+            devices: state.devices.map((d) =>
+              d.id === args.id ? { ...d, paired: true } : d,
+            ),
+          };
+        }
+        return JSON.parse(JSON.stringify(state));
+      }
+      if (command === "load_tasks") return [];
+      if (command === "load_settings")
+        return {
+          fullscreen: false,
+          ambientArtwork: true,
+          progressEnabled: true,
+        };
+      if (command === "service_state")
+        return {
+          active: null,
+          spotify: { media: null },
+          discord: { voice: null, audio: null, notifications: null },
+        };
+      if (command === "get_spotify_progress") return null;
+      if (["save_tasks", "save_settings", "set_game_mode"].includes(command))
+        return null;
+      throw Error("Unexpected Bluetooth fixture command: " + command);
+    },
+  };
+  const ui = app({ desktop });
+  try {
+    const { w, wait, button } = ui;
+    await wait(() => button("New task") && !button("New task").disabled);
+    assert.equal(calls.length, 0, "Bluetooth must stay idle before opening");
+    button("Bluetooth").click();
+    await wait(() => button("Pair Headphones"));
+    assert.equal(
+      calls.filter((c) => c.command === "bluetooth_start").length,
+      1,
+    );
+    assert.ok(button("Connect Speaker in Windows"));
+    assert.equal(button("Connect Keyboard in Windows"), undefined);
+    button("Connect Speaker in Windows").click();
+    await wait(() =>
+      calls.some((c) => c.command === "bluetooth_windows_settings"),
+    );
+    await wait(() => !button("Pair Headphones").disabled);
+    button("Pair Headphones").click();
+    await wait(() => pendingPair);
+    assert.ok(button("Scan for Bluetooth devices").disabled);
+    button("Pair Headphones").click();
+    assert.equal(calls.filter((c) => c.command === "bluetooth_pair").length, 1);
+    pendingPair();
+    await wait(() => button("Connect Headphones in Windows"));
+    assert.ok(
+      w.document
+        .querySelector(".bluetooth-devices")
+        .textContent.includes("Paired · not connected"),
+    );
+    button("Bluetooth power").click();
+    await wait(
+      () => button("Bluetooth power").getAttribute("aria-checked") === "false",
+    );
+    assert.equal(button("Pair Headphones"), undefined);
+    button("Bluetooth power").click();
+    await wait(
+      () => button("Bluetooth power").getAttribute("aria-checked") === "true",
+    );
+    failScan = true;
+    button("Scan for Bluetooth devices").click();
+    await wait(() =>
+      w.document
+        .querySelector('.bluetooth-dialog [role="alert"]')
+        ?.textContent.includes("denied"),
+    );
+    const firstSession = calls.find((c) => c.command === "bluetooth_start").args
+      .session;
+    button("Close").click();
+    await wait(() => !w.document.querySelector(".bluetooth-dialog"));
+    assert.ok(
+      calls.some(
+        (c) =>
+          c.command === "bluetooth_stop" && c.args.session === firstSession,
+      ),
+    );
+    const count = calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    assert.equal(calls.length, count, "Closing stops Bluetooth polling");
+    failScan = false;
+    button("Bluetooth").click();
+    await wait(() => button("Connect Headphones in Windows"));
+    const last = calls.filter((c) => c.command === "bluetooth_start").at(-1)
+      .args.session;
+    assert.notEqual(firstSession, last);
+    button("Close").click();
+    // Closing a pending pairing cancels its session; late results cannot reopen
+    // the panel or overwrite a newer panel's device state.
+    state.devices[0].paired = false;
+    pendingPair = null;
+    button("Bluetooth").click();
+    await wait(() => button("Pair Headphones"));
+    button("Pair Headphones").click();
+    await wait(() => pendingPair);
+    button("Close").click();
+    await wait(() => !w.document.querySelector(".bluetooth-dialog"));
+    pendingPair();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(w.document.querySelector(".bluetooth-dialog"), null);
+    state = { ...state, available: false, devices: [] };
+    button("Bluetooth").click();
+    await wait(() =>
+      w.document
+        .querySelector(".bluetooth-devices")
+        ?.textContent.includes("No Bluetooth adapter"),
+    );
+    assert.ok(button("Bluetooth power").disabled);
+    assert.ok(!button("Windows Bluetooth settings").disabled);
+    button("Close").click();
+    button("Game mode").click();
+    await wait(
+      () => button("Game mode").getAttribute("aria-pressed") === "true",
+    );
+    assert.ok(button("Bluetooth").disabled);
+    assert.deepEqual(ui.errors, []);
+  } finally {
+    pendingPair?.();
+    ui.close();
+  }
+  console.log(
+    "PASS: Bluetooth stays idle, opens once, separates paired/connected status, pairs without duplicate requests, handles power/permission failures, stops on close and disables in game mode.",
+  );
+}
 async function backgroundBlurPreference() {
   const ui = app();
   try {
     const { w, wait, button, input } = ui;
     await wait(() => button("New task") && !button("New task").disabled);
     button("Settings").click();
-    const slider = await wait(() => w.document.querySelector("#background-blur"));
+    const slider = await wait(() =>
+      w.document.querySelector("#background-blur"),
+    );
     assert.equal(slider.value, "24");
     input(slider, "8");
-    await wait(() => w.document.querySelector('[data-testid="daylight-background"]').style.filter.includes("blur(8px)"));
-    await wait(() => JSON.parse(w.localStorage.getItem("daylight.settings.v1") || "null")?.backgroundBlur === 8);
+    await wait(() =>
+      w.document
+        .querySelector('[data-testid="daylight-background"]')
+        .style.filter.includes("blur(8px)"),
+    );
+    await wait(
+      () =>
+        JSON.parse(w.localStorage.getItem("daylight.settings.v1") || "null")
+          ?.backgroundBlur === 8,
+    );
     input(slider, "0");
     button("Close").click();
-    await wait(() => JSON.parse(w.localStorage.getItem("daylight.settings.v1")).backgroundBlur === 0);
+    await wait(
+      () =>
+        JSON.parse(w.localStorage.getItem("daylight.settings.v1"))
+          .backgroundBlur === 0,
+    );
     button("Settings").click();
-    await wait(() => w.document.querySelector("#background-blur")?.value === "0");
+    await wait(
+      () => w.document.querySelector("#background-blur")?.value === "0",
+    );
     button("Album artwork background").click();
     await wait(() => w.document.querySelector("#background-blur").disabled);
     assert.deepEqual(ui.errors, []);
-  } finally { ui.close(); }
-  console.log("PASS: background blur previews, saves on close, retains zero and disables with artwork.");
+  } finally {
+    ui.close();
+  }
+  console.log(
+    "PASS: background blur previews, saves on close, retains zero and disables with artwork.",
+  );
 }
 async function widgetAudioControls() {
   let listener,
@@ -2118,6 +2327,7 @@ async function appUpdates() {
   await widgetAudioControls();
   await removedGainSettings();
   await backgroundBlurPreference();
+  await bluetoothPanelFlow();
   await largeCalendarAndFocusLayouts();
   await calendarFollowsTime();
   await holdToChangeWidget();

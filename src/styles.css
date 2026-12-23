@@ -1847,3 +1847,94 @@ main {
   font-size: 13px;
   color: var(--muted);
 }
+
+.bluetooth-dialog {
+  width: min(550px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+.bluetooth-power,
+.bluetooth-scan-heading,
+.bluetooth-device {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bluetooth-power,
+.bluetooth-scan-heading {
+  justify-content: space-between;
+}
+.bluetooth-power > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+.bluetooth-power button {
+  min-width: 66px;
+  min-height: 44px;
+  border-radius: 22px;
+  background: #ffffff12;
+}
+.bluetooth-power button[aria-checked="true"] {
+  background: #2f70e7;
+}
+.bluetooth-help,
+.bluetooth-footer p {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.bluetooth-scan-heading {
+  margin: 14px 0 8px;
+  font-size: 15px;
+}
+.bluetooth-devices {
+  min-height: 70px;
+}
+.bluetooth-devices > p {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.bluetooth-device {
+  padding: 12px 0;
+  border-bottom: 1px solid #ffffff12;
+}
+.bluetooth-device > svg {
+  flex-shrink: 0;
+}
+.bluetooth-device-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.bluetooth-device-name strong {
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.bluetooth-device-name span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.bluetooth-device button {
+  flex-shrink: 0;
+}
+.bluetooth-dialog .secondary {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+}
+.bluetooth-footer {
+  padding-top: 10px;
+}
+.bluetooth-footer > button {
+  width: 100%;
+}
+.bluetooth-status {
+  color: #a9d5bc;
+  font-size: 14px;
+}
